@@ -6,8 +6,17 @@ export const metadata: Metadata = {
   description:
     "Aplikasi pengajuan dan pengadaan kantor dengan tanda tangan digital",
   icons: {
-    icon: "/images/amanda-logo.png",
-    apple: "/images/amanda-logo.png",
+    icon: [
+      { url: "/images/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/images/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [
+      {
+        url: "/images/apple-touch-icon.png",
+        sizes: "180x180",
+        type: "image/png",
+      },
+    ],
   },
 };
 
@@ -15,7 +24,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
-  themeColor: "#2563eb",
+  themeColor: "#7c5843",
 };
 
 export default function RootLayout({

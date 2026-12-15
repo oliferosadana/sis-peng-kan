@@ -7,13 +7,32 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Sistem pengajuan dan pengadaan kantor berbasis digital",
     start_url: "/",
     display: "standalone",
-    background_color: "#f8fafc",
-    theme_color: "#2563eb",
+    background_color: "#ffffff",
+    theme_color: "#7c5843",
     icons: [
       {
-        src: "/images/amanda-logo.png",
-        sizes: "any",
+        src: "/images/icon-192.png",
+        sizes: "192x192",
         type: "image/png",
+        purpose: "any",
+      },
+      {
+        src: "/images/icon-192.png",
+        sizes: "192x192",
+        type: "image/png",
+        purpose: "maskable",
+      },
+      {
+        src: "/images/icon-512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "any",
+      },
+      {
+        src: "/images/icon-512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
       },
     ],
   };
