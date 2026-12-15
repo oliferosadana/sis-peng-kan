@@ -1,0 +1,85 @@
+export type UserRole = string;
+
+export type RequestStatus =
+  | "PENDING"
+  | "REVISION"
+  | "APPROVED"
+  | "REJECTED"
+  | "CANCELLED"
+  | "PURCHASED";
+
+export interface ProcurementItem {
+  id: string;
+  name: string;
+  quantity: number;
+  unit: string;
+  estimatedPrice: number;
+}
+
+export interface SignatureRecord {
+  signerName: string;
+  role: string;
+  label: string;
+  dataUrl: string;
+  signedAt: string;
+}
+
+export interface MengetahuiSlot {
+  id: string;
+  roleLabel: string;
+  subtitle: string;
+  defaultName: string;
+  signature?: SignatureRecord;
+}
+
+export interface AttachmentItem {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+  dataUrl: string;
+  width?: number;
+  height?: number;
+  renderedPages?: RenderedAttachmentPage[];
+  uploadedAt: string;
+}
+
+export interface RenderedAttachmentPage {
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+export interface ProcurementRequest {
+  id: string;
+  requestNumber: string;
+  city: string;
+  letterDate: string;
+  recipientName: string;
+  recipientTitle: string;
+  title: string;
+  requesterId?: string;
+  requesterName: string;
+  division: string;
+  purpose: string;
+  showPurposeInTable?: boolean;
+  openingGreeting?: string;
+  introParagraph?: string;
+  closingParagraph?: string;
+  items: ProcurementItem[];
+  attachments?: AttachmentItem[];
+  totalAmount: number;
+  status: RequestStatus;
+  rejectionReason?: string;
+  rejectedBy?: string;
+  revisionNote?: string;
+  revisionBy?: string;
+  cancelledReason?: string;
+  cancelledBy?: string;
+  cancelledAt?: string;
+  requesterSignature: SignatureRecord;
+  mengetahuiSlots: MengetahuiSlot[];
+  areaManagerSignature?: SignatureRecord;
+  createdAt: string;
+  updatedAt: string;
+}

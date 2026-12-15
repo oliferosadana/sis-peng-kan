@@ -1,0 +1,1008 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Save,
+  RotateCcw,
+  Plus,
+  Trash2,
+  Upload,
+  CheckCircle2,
+  Sliders,
+  Users,
+  FileText,
+  Building2,
+  Database,
+  UserPlus,
+  ShieldAlert,
+} from "lucide-react";
+import {
+  AdminConfig,
+  AREA_MANAGER_ROLE_ID,
+  DEFAULT_ADMIN_CONFIG,
+  getRoleLabel,
+  loadAdminConfig,
+  MengetahuiOption,
+  PEMOHON_ROLE_ID,
+  resetAdminConfig,
+  saveAdminConfig,
+} from "@/lib/adminConfig";
+import {
+  ADMIN_ROLE_ID,
+  loadSessionUser,
+  loadUsers,
+  saveUsers,
+  UserAccount,
+} from "@/lib/userAccounts";
+import { ProcurementRequest } from "@/types/procurement";
+import { formatDateTime, formatRupiah } from "@/lib/format";
+
+const REQUESTS_STORAGE_KEY = "office_procurement_requests_v3";
+
+export default function AdminPage() {
+  const [hydrated, setHydrated] = useState(false);
+  const [sessionUser, setSessionUser] = useState<UserAccount | null>(null);
+  const [config, setConfig] = useState<AdminConfig>(DEFAULT_ADMIN_CONFIG);
+  const [users, setUsers] = useState<UserAccount[]>([]);
+  const [requests, setRequests] = useState<ProcurementRequest[]>([]);
+
+  // New user form
+  const [newUserName, setNewUserName] = useState("");
+  const [newUsername, setNewUsername] = useState("");
+  const [newPassword, setNewPassword] = useState("123");
+  const [newUserRole, setNewUserRole] = useState(PEMOHON_ROLE_ID);
+  const [newUserDivision, setNewUserDivision] = useState(
+    DEFAULT_ADMIN_CONFIG.divisions[0]
+  );
+
+  // Other inputs
+  const [newDivision, setNewDivision] = useState("");
+  const [newMengetahuiLabel, setNewMengetahuiLabel] = useState("");
+  const [newMengetahuiName, setNewMengetahuiName] = useState("");
+  const [newMengetahuiSubtitle, setNewMengetahuiSubtitle] = useState("");
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [userError, setUserError] = useState<string | null>(null);
+  const letterheadInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      const loadedConfig = loadAdminConfig();
+      setSessionUser(loadSessionUser());
+      setConfig(loadedConfig);
+      setNewUserDivision(loadedConfig.divisions[0] ?? "Operasional");
+      setUsers(loadUsers());
+      try {
+        const raw = localStorage.getItem(REQUESTS_STORAGE_KEY);
+        if (raw) {
+          setRequests(JSON.parse(raw) as ProcurementRequest[]);
+        }
+      } catch {
+        // ignore
+      }
+      setHydrated(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const showToast = (msg: string) => {
+    setSavedNotice(msg);
+    setTimeout(() => setSavedNotice(null), 3000);
+  };
+
+  if (hydrated && (!sessionUser || sessionUser.roleId !== ADMIN_ROLE_ID)) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-[#faf8f5] px-4">
+        <div className="w-full max-w-md rounded-2xl border border-[#ebe3d9] bg-white p-6 text-center shadow-xs space-y-4">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600">
+            <ShieldAlert className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-base font-bold text-stone-800">
+              Akses Khusus Admin
+            </h1>
+            <p className="mt-1 text-xs text-stone-500">
+              Silakan masuk menggunakan akun <strong>Admin</strong> (contoh:
+              username <code>admin</code>, password <code>123</code>) untuk
+              mengelola user dan pengaturan sistem.
+            </p>
+          </div>
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#7c5843] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#694836]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Kembali ke Halaman Utama
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    saveAdminConfig(config);
+    showToast("Pengaturan admin berhasil disimpan dan langsung aktif.");
+  };
+
+  const handleReset = () => {
+    const fresh = resetAdminConfig();
+    setConfig(fresh);
+    showToast("Pengaturan dikembalikan ke standar awal.");
+  };
+
+  const handleAddUser = () => {
+    setUserError(null);
+    const name = newUserName.trim();
+    const username = newUsername.trim().toLowerCase();
+    const password = newPassword.trim();
+
+    if (!name || !username || !password) {
+      setUserError("Nama, username, dan password wajib diisi.");
+      return;
+    }
+
+    if (users.some((u) => u.username.toLowerCase() === username)) {
+      setUserError(`Username "${username}" sudah digunakan.`);
+      return;
+    }
+
+    const created: UserAccount = {
+      id: `u-${crypto.randomUUID().slice(0, 8)}`,
+      name,
+      username,
+      password,
+      roleId: newUserRole,
+      division: newUserDivision,
+      active: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    const next = [...users, created];
+    setUsers(next);
+    saveUsers(next);
+    setNewUserName("");
+    setNewUsername("");
+    setNewPassword("123");
+    showToast(`Akun "${name}" (@${username}) berhasil ditambahkan.`);
+  };
+
+  const handleToggleUserActive = (id: string) => {
+    if (sessionUser?.id === id) return;
+    const next = users.map((u) =>
+      u.id === id ? { ...u, active: !u.active } : u
+    );
+    setUsers(next);
+    saveUsers(next);
+  };
+
+  const handleUpdateUserRole = (id: string, roleId: string) => {
+    const next = users.map((u) => (u.id === id ? { ...u, roleId } : u));
+    setUsers(next);
+    saveUsers(next);
+  };
+
+  const handleUpdateUserDivision = (id: string, division: string) => {
+    const next = users.map((u) => (u.id === id ? { ...u, division } : u));
+    setUsers(next);
+    saveUsers(next);
+  };
+
+  const handleDeleteUser = (id: string) => {
+    if (sessionUser?.id === id) return;
+    const next = users.filter((u) => u.id !== id);
+    setUsers(next);
+    saveUsers(next);
+    showToast("Akun pengguna dihapus.");
+  };
+
+  const handleUpdateMengetahui = (
+    id: string,
+    field: keyof MengetahuiOption,
+    value: string
+  ) => {
+    setConfig((prev) => ({
+      ...prev,
+      mengetahuiOptions: prev.mengetahuiOptions.map((opt) =>
+        opt.id === id ? { ...opt, [field]: value } : opt
+      ),
+    }));
+  };
+
+  const handleAddMengetahui = () => {
+    const label = newMengetahuiLabel.trim();
+    if (!label) return;
+    const id = label
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "_")
+      .replace(/^_|_$/g, "");
+    const uniqueId = config.mengetahuiOptions.some((o) => o.id === id)
+      ? `${id}_${Date.now().toString().slice(-3)}`
+      : id || `SPV_${Date.now().toString().slice(-4)}`;
+
+    setConfig((prev) => ({
+      ...prev,
+      mengetahuiOptions: [
+        ...prev.mengetahuiOptions,
+        {
+          id: uniqueId,
+          label,
+          defaultName: newMengetahuiName.trim() || label,
+          letterSubtitle: newMengetahuiSubtitle.trim() || label,
+          signatureHeading: "Mengetahui,",
+        },
+      ],
+    }));
+    setNewMengetahuiLabel("");
+    setNewMengetahuiName("");
+    setNewMengetahuiSubtitle("");
+  };
+
+  const handleRemoveMengetahui = (id: string) => {
+    setConfig((prev) => ({
+      ...prev,
+      mengetahuiOptions: prev.mengetahuiOptions.filter((o) => o.id !== id),
+    }));
+  };
+
+  const handleAddDivision = () => {
+    const trimmed = newDivision.trim();
+    if (!trimmed || config.divisions.includes(trimmed)) return;
+    setConfig((prev) => ({
+      ...prev,
+      divisions: [...prev.divisions, trimmed],
+    }));
+    setNewDivision("");
+  };
+
+  const handleRemoveDivision = (div: string) => {
+    if (config.divisions.length <= 1) return;
+    setConfig((prev) => ({
+      ...prev,
+      divisions: prev.divisions.filter((d) => d !== div),
+    }));
+  };
+
+  const handleLetterheadUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setConfig((prev) => ({
+        ...prev,
+        letterheadDataUrl: reader.result as string,
+      }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleDeleteRequest = (id: string) => {
+    const next = requests.filter((r) => r.id !== id);
+    setRequests(next);
+    try {
+      localStorage.setItem(REQUESTS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    showToast("Data pengajuan dihapus.");
+  };
+
+  const roleChoices = [
+    { id: PEMOHON_ROLE_ID, label: config.pemohonConfig.label },
+    ...config.mengetahuiOptions.map((o) => ({ id: o.id, label: o.label })),
+    { id: AREA_MANAGER_ROLE_ID, label: config.areaManagerConfig.label },
+    { id: ADMIN_ROLE_ID, label: "Admin" },
+  ];
+
+  return (
+    <div className="min-h-dvh bg-[#faf8f5] pb-16">
+      {/* Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-[#ebe3d9] bg-white/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#e6ddd2] bg-[#faf7f2] px-3 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-[#f2ece4]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Kembali
+            </Link>
+            <div className="flex items-center gap-2.5">
+              <div className="hidden h-8 w-8 items-center justify-center rounded-xl bg-[#efe5da] text-[#6d4c3a] sm:flex">
+                <Sliders className="h-4 w-4" />
+              </div>
+              <div>
+                <h1 className="text-sm font-bold text-stone-800 sm:text-base">
+                  Panel Admin Sistem
+                </h1>
+                <p className="text-[11px] text-stone-500">
+                  Kelola akun user, peran Mengetahui, kop surat A4, &amp; divisi
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleReset}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#e6ddd2] bg-white px-3 py-1.5 text-xs font-semibold text-stone-600 transition hover:bg-[#faf6f1]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset Default
+          </button>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-5xl space-y-6 px-4 pt-5 sm:px-6 lg:px-8">
+        {savedNotice && (
+          <div className="flex items-center gap-2 rounded-2xl border border-[#c5e0d0] bg-[#eef7f1] px-4 py-3 text-xs font-semibold text-[#2e6646]">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            {savedNotice}
+          </div>
+        )}
+
+        {/* 1. Manajemen Akun Pengguna */}
+        <section className="rounded-2xl border border-[#ebe3d9] bg-white p-4 sm:p-5 space-y-4">
+          <div className="flex items-center gap-2 border-b border-[#f2ece4] pb-3">
+            <UserPlus className="h-4 w-4 text-[#7c5843]" />
+            <div>
+              <h2 className="text-sm font-bold text-stone-800">
+                Manajemen Akun Pengguna ({users.length})
+              </h2>
+              <p className="text-[11px] text-stone-500">
+                Tambah, atur peran/divisi, aktifkan/nonaktifkan, atau hapus akun user
+              </p>
+            </div>
+          </div>
+
+          {/* Add New User Form */}
+          <div className="rounded-xl border border-dashed border-[#d6c7b8] bg-[#faf8f5] p-3.5 space-y-2.5">
+            <p className="text-xs font-semibold text-[#6d4c3a]">
+              + Tambah Akun User Baru
+            </p>
+            {userError && (
+              <p className="text-xs font-medium text-rose-600">{userError}</p>
+            )}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-6">
+              <input
+                type="text"
+                value={newUserName}
+                onChange={(e) => setNewUserName(e.target.value)}
+                placeholder="Nama Lengkap"
+                className="rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-2 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+              />
+              <input
+                type="text"
+                value={newUsername}
+                onChange={(e) => setNewUsername(e.target.value)}
+                placeholder="Username"
+                className="rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-2 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+              />
+              <input
+                type="text"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Password"
+                className="rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-2 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+              />
+              <select
+                value={newUserRole}
+                onChange={(e) => setNewUserRole(e.target.value)}
+                className="rounded-lg border border-[#e6ddd2] bg-white px-2 py-2 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+              >
+                {roleChoices.map((rc) => (
+                  <option key={rc.id} value={rc.id}>
+                    {rc.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={newUserDivision}
+                onChange={(e) => setNewUserDivision(e.target.value)}
+                className="rounded-lg border border-[#e6ddd2] bg-white px-2 py-2 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+              >
+                {config.divisions.map((div) => (
+                  <option key={div} value={div}>
+                    {div}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={handleAddUser}
+                className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#7c5843] px-3 py-2 text-xs font-semibold text-white hover:bg-[#694836]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Buat User
+              </button>
+            </div>
+          </div>
+
+          {/* Users List */}
+          <div className="divide-y divide-[#f2ece4] rounded-xl border border-[#ebe3d9]">
+            {users.map((u) => {
+              const isSelf = sessionUser?.id === u.id;
+              return (
+                <div
+                  key={u.id}
+                  className="flex flex-col gap-2.5 px-3.5 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-stone-800">
+                        {u.name}
+                      </span>
+                      <span className="font-mono text-[11px] text-stone-400">
+                        @{u.username}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          u.active
+                            ? "bg-[#e7f3ec] text-[#2e6646]"
+                            : "bg-stone-100 text-stone-500"
+                        }`}
+                      >
+                        {u.active ? "Aktif" : "Nonaktif"}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-stone-500">
+                      Peran: {getRoleLabel(u.roleId, config)} • Divisi:{" "}
+                      {u.division}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label={`Peran ${u.name}`}
+                      value={u.roleId}
+                      disabled={isSelf}
+                      onChange={(e) =>
+                        handleUpdateUserRole(u.id, e.target.value)
+                      }
+                      className="rounded-lg border border-[#e6ddd2] bg-[#faf8f5] px-2 py-1 text-[11px] font-medium text-stone-700 disabled:opacity-50"
+                    >
+                      {roleChoices.map((rc) => (
+                        <option key={rc.id} value={rc.id}>
+                          {rc.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      aria-label={`Divisi ${u.name}`}
+                      value={u.division}
+                      onChange={(e) =>
+                        handleUpdateUserDivision(u.id, e.target.value)
+                      }
+                      className="rounded-lg border border-[#e6ddd2] bg-[#faf8f5] px-2 py-1 text-[11px] font-medium text-stone-700"
+                    >
+                      {config.divisions.map((div) => (
+                        <option key={div} value={div}>
+                          {div}
+                        </option>
+                      ))}
+                    </select>
+
+                    {!isSelf && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleUserActive(u.id)}
+                          className="rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-50"
+                        >
+                          {u.active ? "Nonaktifkan" : "Aktifkan"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteUser(u.id)}
+                          className="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100"
+                          title="Hapus User"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <form onSubmit={handleSave} className="space-y-6">
+          {/* 2. Pemohon & Area Manager (Tetap) */}
+          <section className="rounded-2xl border border-[#ebe3d9] bg-white p-4 sm:p-5 space-y-4">
+            <div className="flex items-center gap-2 border-b border-[#f2ece4] pb-3">
+              <Users className="h-4 w-4 text-[#7c5843]" />
+              <div>
+                <h2 className="text-sm font-bold text-stone-800">
+                  Pemohon &amp; Penyetuju Akhir (Area Manager)
+                </h2>
+                <p className="text-[11px] text-stone-500">
+                  Setiap pengajuan diajukan oleh Pemohon dan selalu disetujui oleh Area Manager
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="space-y-3 rounded-xl border border-[#e6ddd2] bg-[#faf8f5] p-3.5">
+                <span className="text-xs font-bold text-[#6d4c3a]">
+                  Pemohon (Semua Divisi)
+                </span>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] text-stone-500">
+                      Label Peran
+                    </label>
+                    <input
+                      type="text"
+                      value={config.pemohonConfig.label}
+                      onChange={(e) =>
+                        setConfig((p) => ({
+                          ...p,
+                          pemohonConfig: {
+                            ...p.pemohonConfig,
+                            label: e.target.value,
+                          },
+                        }))
+                      }
+                      className="w-full rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-1.5 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-stone-500">
+                      Keterangan TTD
+                    </label>
+                    <input
+                      type="text"
+                      value={config.pemohonConfig.signatureHeading}
+                      onChange={(e) =>
+                        setConfig((p) => ({
+                          ...p,
+                          pemohonConfig: {
+                            ...p.pemohonConfig,
+                            signatureHeading: e.target.value,
+                          },
+                        }))
+                      }
+                      className="w-full rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-1.5 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-[#cde3d5] bg-[#eef7f1]/50 p-3.5">
+                <span className="text-xs font-bold text-[#2e6646]">
+                  Area Manager (Menyetujui — Wajib)
+                </span>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] text-stone-500">
+                      Nama Area Manager
+                    </label>
+                    <input
+                      type="text"
+                      value={config.areaManagerConfig.defaultName}
+                      onChange={(e) =>
+                        setConfig((p) => ({
+                          ...p,
+                          areaManagerConfig: {
+                            ...p.areaManagerConfig,
+                            defaultName: e.target.value,
+                          },
+                        }))
+                      }
+                      className="w-full rounded-lg border border-[#cde3d5] bg-white px-2.5 py-1.5 text-xs text-stone-800 outline-none focus:border-[#2e6646]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-stone-500">
+                      Jabatan di Surat A4
+                    </label>
+                    <input
+                      type="text"
+                      value={config.areaManagerConfig.letterSubtitle}
+                      onChange={(e) =>
+                        setConfig((p) => ({
+                          ...p,
+                          areaManagerConfig: {
+                            ...p.areaManagerConfig,
+                            letterSubtitle: e.target.value,
+                          },
+                        }))
+                      }
+                      className="w-full rounded-lg border border-[#cde3d5] bg-white px-2.5 py-1.5 text-xs text-stone-800 outline-none focus:border-[#2e6646]"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 3. Daftar Pilihan Pihak "Mengetahui" */}
+          <section className="rounded-2xl border border-[#ebe3d9] bg-white p-4 sm:p-5 space-y-4">
+            <div className="flex items-center gap-2 border-b border-[#f2ece4] pb-3">
+              <Users className="h-4 w-4 text-[#7c5843]" />
+              <div>
+                <h2 className="text-sm font-bold text-stone-800">
+                  Daftar Pilihan Pihak &ldquo;Mengetahui&rdquo;
+                </h2>
+                <p className="text-[11px] text-stone-500">
+                  Pemohon dapat memilih satu atau lebih pihak dari daftar ini sesuai kebutuhan divisinya
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {config.mengetahuiOptions.map((opt) => (
+                <div
+                  key={opt.id}
+                  className="space-y-2.5 rounded-xl border border-[#e6ddd2] bg-[#faf8f5] p-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-semibold text-stone-400">
+                      {opt.id}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveMengetahui(opt.id)}
+                      className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-100"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-0.5 block text-[11px] text-stone-500">
+                        Label Peran
+                      </label>
+                      <input
+                        type="text"
+                        value={opt.label}
+                        onChange={(e) =>
+                          handleUpdateMengetahui(
+                            opt.id,
+                            "label",
+                            e.target.value
+                          )
+                        }
+                        className="w-full rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-1.5 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-0.5 block text-[11px] text-stone-500">
+                        Nama Default
+                      </label>
+                      <input
+                        type="text"
+                        value={opt.defaultName}
+                        onChange={(e) =>
+                          handleUpdateMengetahui(
+                            opt.id,
+                            "defaultName",
+                            e.target.value
+                          )
+                        }
+                        className="w-full rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-1.5 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-0.5 block text-[11px] text-stone-500">
+                        Jabatan di Surat A4
+                      </label>
+                      <input
+                        type="text"
+                        value={opt.letterSubtitle}
+                        onChange={(e) =>
+                          handleUpdateMengetahui(
+                            opt.id,
+                            "letterSubtitle",
+                            e.target.value
+                          )
+                        }
+                        className="w-full rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-1.5 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-xl border border-dashed border-[#d6c7b8] bg-[#faf8f5] p-3.5 space-y-2.5">
+              <p className="text-xs font-semibold text-[#6d4c3a]">
+                + Tambah Pihak Mengetahui Baru
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+                <input
+                  type="text"
+                  value={newMengetahuiLabel}
+                  onChange={(e) => setNewMengetahuiLabel(e.target.value)}
+                  placeholder="Label (mis: SPV IT)"
+                  className="rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-2 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+                />
+                <input
+                  type="text"
+                  value={newMengetahuiName}
+                  onChange={(e) => setNewMengetahuiName(e.target.value)}
+                  placeholder="Nama Default"
+                  className="rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-2 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+                />
+                <input
+                  type="text"
+                  value={newMengetahuiSubtitle}
+                  onChange={(e) => setNewMengetahuiSubtitle(e.target.value)}
+                  placeholder="Jabatan di Surat A4"
+                  className="rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-2 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddMengetahui}
+                  className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#efe5da] px-3 py-2 text-xs font-semibold text-[#5c3e2e] hover:bg-[#e4d5c4]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Tambah
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* 4. Pengaturan Surat & Kop Surat A4 */}
+          <section className="rounded-2xl border border-[#ebe3d9] bg-white p-4 sm:p-5 space-y-4">
+            <div className="flex items-center gap-2 border-b border-[#f2ece4] pb-3">
+              <FileText className="h-4 w-4 text-[#7c5843]" />
+              <div>
+                <h2 className="text-sm font-bold text-stone-800">
+                  Pengaturan Surat &amp; Kop Surat A4
+                </h2>
+                <p className="text-[11px] text-stone-500">
+                  Atur nilai default form pengajuan dan gambar background kop surat A4
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-stone-700">
+                  Kota Default
+                </label>
+                <input
+                  type="text"
+                  value={config.defaultCity}
+                  onChange={(e) =>
+                    setConfig((p) => ({ ...p, defaultCity: e.target.value }))
+                  }
+                  className="w-full rounded-xl border border-[#e6ddd2] px-3 py-2 text-sm text-stone-800 outline-none focus:border-[#7c5843]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-stone-700">
+                  Prefix Nomor Surat
+                </label>
+                <input
+                  type="text"
+                  value={config.letterNumberPrefix}
+                  onChange={(e) =>
+                    setConfig((p) => ({
+                      ...p,
+                      letterNumberPrefix: e.target.value,
+                    }))
+                  }
+                  placeholder="Contoh: REQ"
+                  className="w-full rounded-xl border border-[#e6ddd2] px-3 py-2 font-mono text-sm text-stone-800 outline-none focus:border-[#7c5843]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-stone-700">
+                  Tujuan Default (Kepada Yth)
+                </label>
+                <input
+                  type="text"
+                  value={config.defaultRecipientName}
+                  onChange={(e) =>
+                    setConfig((p) => ({
+                      ...p,
+                      defaultRecipientName: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-[#e6ddd2] px-3 py-2 text-sm text-stone-800 outline-none focus:border-[#7c5843]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-stone-700">
+                  Jabatan Tujuan Default
+                </label>
+                <input
+                  type="text"
+                  value={config.defaultRecipientTitle}
+                  onChange={(e) =>
+                    setConfig((p) => ({
+                      ...p,
+                      defaultRecipientTitle: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-[#e6ddd2] px-3 py-2 text-sm text-stone-800 outline-none focus:border-[#7c5843]"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e6ddd2] bg-[#faf8f5] p-3.5">
+              <div className="flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={config.letterheadDataUrl || "/images/kop-surat-a4.jpg"}
+                  alt="Preview Kop Surat"
+                  className="h-14 w-10 rounded border border-stone-200 bg-white object-cover"
+                />
+                <div>
+                  <p className="text-xs font-semibold text-stone-800">
+                    Background Kop Surat A4
+                  </p>
+                  <p className="text-[11px] text-stone-500">
+                    {config.letterheadDataUrl
+                      ? "Menggunakan kop surat kustom"
+                      : "Menggunakan kop surat bawaan Amanda"}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  ref={letterheadInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleLetterheadUpload}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => letterheadInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#decbb8] bg-white px-3 py-1.5 text-xs font-semibold text-[#6d4c3a] hover:bg-[#f5ede3]"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  Ganti Kop Surat
+                </button>
+                {config.letterheadDataUrl && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setConfig((p) => ({ ...p, letterheadDataUrl: null }))
+                    }
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    Pakai Bawaan
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* 5. Daftar Divisi */}
+          <section className="rounded-2xl border border-[#ebe3d9] bg-white p-4 sm:p-5 space-y-4">
+            <div className="flex items-center gap-2 border-b border-[#f2ece4] pb-3">
+              <Building2 className="h-4 w-4 text-[#7c5843]" />
+              <div>
+                <h2 className="text-sm font-bold text-stone-800">
+                  Daftar Divisi / Bagian
+                </h2>
+                <p className="text-[11px] text-stone-500">
+                  Pilihan divisi yang muncul di form pengajuan dan akun user
+                </p>
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newDivision}
+                onChange={(e) => setNewDivision(e.target.value)}
+                placeholder="Tambah nama divisi baru..."
+                className="flex-1 rounded-xl border border-[#e6ddd2] px-3 py-2 text-sm text-stone-800 outline-none focus:border-[#7c5843]"
+              />
+              <button
+                type="button"
+                onClick={handleAddDivision}
+                className="inline-flex items-center gap-1 rounded-xl bg-[#efe5da] px-4 py-2 text-xs font-semibold text-[#5c3e2e] hover:bg-[#e4d5c4]"
+              >
+                <Plus className="h-4 w-4" />
+                Tambah
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {config.divisions.map((div) => (
+                <span
+                  key={div}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#e6ddd2] bg-[#faf8f5] px-3 py-1 text-xs font-medium text-stone-700"
+                >
+                  {div}
+                  {config.divisions.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveDivision(div)}
+                      className="text-stone-400 hover:text-rose-600"
+                      aria-label={`Hapus ${div}`}
+                    >
+                      ×
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          </section>
+
+          {/* Save Button */}
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#7c5843] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#694836]"
+            >
+              <Save className="h-4 w-4" />
+              Simpan Semua Pengaturan
+            </button>
+          </div>
+        </form>
+
+        {/* 6. Manajemen Data Pengajuan */}
+        <section className="rounded-2xl border border-[#ebe3d9] bg-white p-4 sm:p-5 space-y-4">
+          <div className="flex items-center gap-2 border-b border-[#f2ece4] pb-3">
+            <Database className="h-4 w-4 text-[#7c5843]" />
+            <div>
+              <h2 className="text-sm font-bold text-stone-800">
+                Manajemen Data Pengajuan ({requests.length})
+              </h2>
+              <p className="text-[11px] text-stone-500">
+                Daftar seluruh pengajuan tersimpan untuk keperluan audit atau penghapusan
+              </p>
+            </div>
+          </div>
+
+          {requests.length === 0 ? (
+            <p className="py-6 text-center text-xs text-stone-400">
+              Belum ada data pengajuan tersimpan di browser ini.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#f2ece4] rounded-xl border border-[#ebe3d9]">
+              {requests.map((req) => (
+                <div
+                  key={req.id}
+                  className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-semibold text-stone-500">
+                        {req.requestNumber}
+                      </span>
+                      <span className="rounded-full bg-[#f6f1ea] px-2 py-0.5 text-[10px] font-semibold text-[#6d4c3a]">
+                        {req.status}
+                      </span>
+                    </div>
+                    <p className="truncate font-semibold text-stone-800">
+                      {req.title}
+                    </p>
+                    <p className="text-[11px] text-stone-400">
+                      {req.requesterName} • {req.division} •{" "}
+                      {formatRupiah(req.totalAmount)} •{" "}
+                      {formatDateTime(req.createdAt)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteRequest(req.id)}
+                    className="shrink-0 rounded-lg border border-rose-200 bg-rose-50 p-2 text-rose-600 hover:bg-rose-100"
+                    title="Hapus Pengajuan"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}

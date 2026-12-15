@@ -1,69 +1,1120 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  Plus,
+  FileText,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  ShoppingBag,
+  ChevronRight,
+  Stamp,
+  Upload,
+  RotateCcw,
+  Sliders,
+  LogOut,
+  User as UserIcon,
+  Ban,
+  Archive,
+  Bell,
+} from "lucide-react";
+import LoginScreen from "@/components/LoginScreen";
+import ProcurementForm from "@/components/ProcurementForm";
+import RequestDetailModal from "@/components/RequestDetailModal";
+import SavedSignatureModal from "@/components/SavedSignatureModal";
+import {
+  AdminConfig,
+  AREA_MANAGER_ROLE_ID,
+  DEFAULT_ADMIN_CONFIG,
+  getRoleLabel,
+  loadAdminConfig,
+  PEMOHON_ROLE_ID,
+} from "@/lib/adminConfig";
+import {
+  ADMIN_ROLE_ID,
+  loadSessionUser,
+  logoutSession,
+  UserAccount,
+} from "@/lib/userAccounts";
+import {
+  loadSavedSignatures,
+  SavedSignaturesMap,
+  saveSignatureForRole,
+} from "@/lib/signatureStorage";
+import {
+  AttachmentItem,
+  ProcurementRequest,
+  RequestStatus,
+  UserRole,
+} from "@/types/procurement";
+import { formatDateTime, formatRupiah } from "@/lib/format";
+
+const STORAGE_KEY = "office_procurement_requests_v3";
+
+const SAMPLE_SIGNATURE =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="80" viewBox="0 0 220 80"><path d="M18,55 C35,20 55,20 60,52 C65,65 82,25 98,42 C110,55 128,30 148,46 C165,58 182,35 202,42" fill="none" stroke="#0f172a" stroke-width="3" stroke-linecap="round"/></svg>`
+  );
+
+const INITIAL_REQUESTS: ProcurementRequest[] = [
+  {
+    id: "sample-1",
+    requestNumber: "001/MKT-A6/XII/2026",
+    city: "Balikpapan",
+    letterDate: new Date(Date.now() - 3600 * 1000 * 3).toISOString(),
+    recipientName: "Bapak Eko Agung Suprobo",
+    recipientTitle: "Area Manager Kalimantan (A6)",
+    title: "Pengajuan Dana Kebutuhan Website Resmi",
+    requesterId: "u-lutfi",
+    requesterName: "Lutfi Nur Abdurahman",
+    division: "Marketing & Promotion (A6)",
+    purpose:
+      "Untuk memudahkan pelanggan mendapatkan informasi produk, promo, lokasi outlet, dan akses pemesanan online.",
+    items: [
+      {
+        id: "i1",
+        name: "Kebutuhan website resmi Amanda Brownies Kalimantan",
+        quantity: 1,
+        unit: "paket",
+        estimatedPrice: 550000,
+      },
+    ],
+    totalAmount: 550000,
+    status: "PENDING",
+    requesterSignature: {
+      signerName: "Lutfi Nur Abdurahman",
+      role: PEMOHON_ROLE_ID,
+      label: "Pemohon (Marketing & Promotion (A6))",
+      dataUrl: SAMPLE_SIGNATURE,
+      signedAt: new Date(Date.now() - 3600 * 1000 * 3).toISOString(),
+    },
+    mengetahuiSlots: [
+      {
+        id: "SPV_MARKETING",
+        roleLabel: "SPV Marketing",
+        subtitle: "Area SPV Marketing (A6)",
+        defaultName: "M. Aulia Rahman",
+        signature: {
+          signerName: "M. Aulia Rahman",
+          role: "SPV_MARKETING",
+          label: "Mengetahui (SPV Marketing)",
+          dataUrl: SAMPLE_SIGNATURE,
+          signedAt: new Date(Date.now() - 3600 * 1000 * 2).toISOString(),
+        },
+      },
+      {
+        id: "SPV_FINANCE",
+        roleLabel: "SPV Finance",
+        subtitle: "Area SPV FA (A6)",
+        defaultName: "Fahreza Ramadanu",
+      },
+    ],
+    createdAt: new Date(Date.now() - 3600 * 1000 * 3).toISOString(),
+    updatedAt: new Date(Date.now() - 3600 * 1000 * 2).toISOString(),
+  },
+  {
+    id: "sample-2",
+    requestNumber: "002/OPS-A6/XII/2026",
+    city: "Balikpapan",
+    letterDate: new Date(Date.now() - 86400 * 1000).toISOString(),
+    recipientName: "Bapak Eko Agung Suprobo",
+    recipientTitle: "Area Manager Kalimantan (A6)",
+    title: "Pengadaan Rak Penyimpanan Gudang",
+    requesterId: "u-rizky",
+    requesterName: "Rizky Maulana",
+    division: "Operasional",
+    purpose: "Penataan stok bahan baku di gudang utama",
+    items: [
+      {
+        id: "i3",
+        name: "Rak Besi Heavy Duty 5 Susun",
+        quantity: 2,
+        unit: "unit",
+        estimatedPrice: 850000,
+      },
+    ],
+    totalAmount: 1700000,
+    status: "APPROVED",
+    requesterSignature: {
+      signerName: "Rizky Maulana",
+      role: PEMOHON_ROLE_ID,
+      label: "Pemohon (Operasional)",
+      dataUrl: SAMPLE_SIGNATURE,
+      signedAt: new Date(Date.now() - 86400 * 1000).toISOString(),
+    },
+    mengetahuiSlots: [
+      {
+        id: "SPV_OPERASIONAL",
+        roleLabel: "SPV Operasional",
+        subtitle: "Area SPV Operasional (A6)",
+        defaultName: "Hendrik Saputra",
+        signature: {
+          signerName: "Hendrik Saputra",
+          role: "SPV_OPERASIONAL",
+          label: "Mengetahui (SPV Operasional)",
+          dataUrl: SAMPLE_SIGNATURE,
+          signedAt: new Date(Date.now() - 72000 * 1000).toISOString(),
+        },
+      },
+    ],
+    areaManagerSignature: {
+      signerName: "Eko Agung Suprobo",
+      role: AREA_MANAGER_ROLE_ID,
+      label: "Menyetujui (Area Manager)",
+      dataUrl: SAMPLE_SIGNATURE,
+      signedAt: new Date(Date.now() - 43200 * 1000).toISOString(),
+    },
+    createdAt: new Date(Date.now() - 86400 * 1000).toISOString(),
+    updatedAt: new Date(Date.now() - 43200 * 1000).toISOString(),
+  },
+];
+
+const STATUS_META: Record<
+  RequestStatus,
+  {
+    label: string;
+    badge: string;
+    cardAccent: string;
+    icon: React.ReactNode;
+  }
+> = {
+  PENDING: {
+    label: "Dalam Proses",
+    badge: "bg-[#fdf1e2] text-[#8a5523] border border-[#f2d6b3]",
+    cardAccent: "border-l-4 border-l-[#e6b47a]",
+    icon: <Clock className="h-3.5 w-3.5 text-[#a66c33]" />,
+  },
+  REVISION: {
+    label: "Perlu Revisi",
+    badge: "bg-[#fcebe0] text-[#944d25] border border-[#f2ccb3]",
+    cardAccent: "border-l-4 border-l-[#e59f75]",
+    icon: <RotateCcw className="h-3.5 w-3.5 text-[#b06034]" />,
+  },
+  APPROVED: {
+    label: "Disetujui",
+    badge: "bg-[#e7f3ec] text-[#2e6646] border border-[#c5e0d0]",
+    cardAccent: "border-l-4 border-l-[#7eb896]",
+    icon: <CheckCircle2 className="h-3.5 w-3.5 text-[#3c7d57]" />,
+  },
+  PURCHASED: {
+    label: "Selesai",
+    badge: "bg-[#e6f1f4] text-[#2d5d69] border border-[#c4dce2]",
+    cardAccent: "border-l-4 border-l-[#7fb3c0]",
+    icon: <ShoppingBag className="h-3.5 w-3.5 text-[#3b7280]" />,
+  },
+  REJECTED: {
+    label: "Ditolak",
+    badge: "bg-[#fbe9ec] text-[#8c3b49] border border-[#efc9cf]",
+    cardAccent: "border-l-4 border-l-[#df9aa6]",
+    icon: <XCircle className="h-3.5 w-3.5 text-[#a64b5b]" />,
+  },
+  CANCELLED: {
+    label: "Dibatalkan",
+    badge: "bg-stone-200/80 text-stone-700 border border-stone-300",
+    cardAccent: "border-l-4 border-l-stone-400",
+    icon: <Ban className="h-3.5 w-3.5 text-stone-600" />,
+  },
+};
+
+type ReviewerFilter = "ALL" | "NEEDS_SIGN" | "SIGNED" | "ARCHIVE";
+type OwnerFilter = RequestStatus | "ALL" | "ARCHIVE";
+
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+
+function isArchivedRequest(req: ProcurementRequest, nowMs: number): boolean {
+  if (req.status === "PURCHASED") return true;
+  if (req.status === "APPROVED") {
+    const approvedIso = req.areaManagerSignature?.signedAt ?? req.updatedAt;
+    const approvedTime = new Date(approvedIso).getTime();
+    if (!Number.isNaN(approvedTime) && nowMs - approvedTime >= TWENTY_FOUR_HOURS_MS) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function needsMySignature(req: ProcurementRequest, role: UserRole): boolean {
+  if (req.status !== "PENDING") return false;
+  const slots = req.mengetahuiSlots ?? [];
+
+  if (role === AREA_MANAGER_ROLE_ID) {
+    return (
+      slots.every((s) => Boolean(s.signature)) && !req.areaManagerSignature
+    );
+  }
+
+  const myIndex = slots.findIndex((s) => s.id === role);
+  if (myIndex === -1) return false;
+  if (slots[myIndex].signature) return false;
+  return slots.slice(0, myIndex).every((prev) => Boolean(prev.signature));
+}
+
+function signedByMe(req: ProcurementRequest, role: UserRole): boolean {
+  if (role === PEMOHON_ROLE_ID) return Boolean(req.requesterSignature);
+  if (role === AREA_MANAGER_ROLE_ID) return Boolean(req.areaManagerSignature);
+  return Boolean(
+    (req.mengetahuiSlots ?? []).find((s) => s.id === role)?.signature
+  );
+}
+
+function isCancelledRelevantToReviewer(
+  req: ProcurementRequest,
+  role: UserRole
+): boolean {
+  if (req.status !== "CANCELLED") return false;
+  if (role === AREA_MANAGER_ROLE_ID) {
+    // Show to Area Manager if they already signed OR all Mengetahui had signed before cancellation
+    return (
+      Boolean(req.areaManagerSignature) ||
+      (req.mengetahuiSlots ?? []).every((s) => Boolean(s.signature))
+    );
+  }
+  return (req.mengetahuiSlots ?? []).some((s) => s.id === role);
+}
+
+export default function HomePage() {
+  const [hydrated, setHydrated] = useState(false);
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [adminConfig, setAdminConfig] =
+    useState<AdminConfig>(DEFAULT_ADMIN_CONFIG);
+  const [requests, setRequests] =
+    useState<ProcurementRequest[]>(INITIAL_REQUESTS);
+  const [nowMs, setNowMs] = useState<number>(0);
+  const [filter, setFilter] = useState<OwnerFilter>("ALL");
+  const [reviewerFilter, setReviewerFilter] = useState<ReviewerFilter>("ALL");
+  const [showForm, setShowForm] = useState(false);
+  const [editingRequest, setEditingRequest] =
+    useState<ProcurementRequest | null>(null);
+  const [showSavedSigModal, setShowSavedSigModal] = useState(false);
+  const [savedSignatures, setSavedSignatures] = useState<SavedSignaturesMap>(
+    {}
+  );
+  const [selectedRequest, setSelectedRequest] =
+    useState<ProcurementRequest | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          setRequests(JSON.parse(saved));
+        }
+      } catch {
+        // ignore parse/storage errors
+      }
+      setAdminConfig(loadAdminConfig());
+      setSavedSignatures(loadSavedSignatures());
+      setCurrentUser(loadSessionUser());
+      setNowMs(Date.now());
+      setHydrated(true);
+    });
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 60 * 1000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+
+  if (!hydrated) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[#faf8f5] text-xs text-stone-500">
+        Memuat sistem pengadaan...
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <LoginScreen
+        adminConfig={adminConfig}
+        onLoginSuccess={(u) => {
+          setCurrentUser(u);
+          setFilter("ALL");
+          setReviewerFilter("ALL");
+        }}
+      />
+    );
+  }
+
+  const role = currentUser.roleId;
+  const isPemohon = role === PEMOHON_ROLE_ID;
+  const isAdmin = role === ADMIN_ROLE_ID;
+  const isReviewer = !isPemohon && !isAdmin;
+
+  const handleLogout = () => {
+    logoutSession();
+    setCurrentUser(null);
+    setShowForm(false);
+    setSelectedRequest(null);
+  };
+
+  const handleSaveSignature = (userId: string, dataUrl: string | null) => {
+    const next = saveSignatureForRole(userId, dataUrl);
+    setSavedSignatures(next);
+  };
+
+  const persistRequests = (next: ProcurementRequest[]) => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      try {
+        const compacted = next.map((req) => ({
+          ...req,
+          attachments: req.attachments?.map((att) =>
+            att.type === "application/pdf" && att.renderedPages?.length
+              ? { ...att, dataUrl: att.renderedPages[0].dataUrl }
+              : att
+          ),
+        }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(compacted));
+      } catch {
+        // ignore if still exceeding quota
+      }
+    }
+  };
+
+  const handleCreate = (newReq: ProcurementRequest) => {
+    setRequests((prev) => {
+      const exists = prev.some((r) => r.id === newReq.id);
+      const next = exists
+        ? prev.map((r) => (r.id === newReq.id ? newReq : r))
+        : [newReq, ...prev];
+      persistRequests(next);
+      return next;
+    });
+    setShowForm(false);
+    setEditingRequest(null);
+  };
+
+  const handleRequestRevision = (
+    id: string,
+    revisionBy: string,
+    note: string
+  ) => {
+    const now = new Date().toISOString();
+    setRequests((prev) => {
+      const next = prev.map((req) =>
+        req.id === id
+          ? {
+              ...req,
+              status: "REVISION" as const,
+              revisionBy,
+              revisionNote: note,
+              updatedAt: now,
+            }
+          : req
+      );
+      persistRequests(next);
+      return next;
+    });
+    setSelectedRequest(null);
+  };
+
+  const handleSign = (
+    id: string,
+    signerRole: UserRole,
+    signerName: string,
+    signatureUrl: string
+  ) => {
+    const now = new Date().toISOString();
+    const roleLabel = getRoleLabel(signerRole, adminConfig);
+    const record = {
+      signerName,
+      role: signerRole,
+      label:
+        signerRole === AREA_MANAGER_ROLE_ID
+          ? `Menyetujui (${roleLabel})`
+          : `Mengetahui (${roleLabel})`,
+      dataUrl: signatureUrl,
+      signedAt: now,
+    };
+
+    setRequests((prev) => {
+      const next = prev.map((req) => {
+        if (req.id !== id) return req;
+        if (signerRole === AREA_MANAGER_ROLE_ID) {
+          return {
+            ...req,
+            areaManagerSignature: record,
+            status: "APPROVED" as const,
+            updatedAt: now,
+          };
+        }
+        return {
+          ...req,
+          updatedAt: now,
+          mengetahuiSlots: (req.mengetahuiSlots ?? []).map((slot) =>
+            slot.id === signerRole ? { ...slot, signature: record } : slot
+          ),
+        };
+      });
+      persistRequests(next);
+      return next;
+    });
+    setSelectedRequest(null);
+  };
+
+  const handleReject = (id: string, rejectedBy: string, reason: string) => {
+    const now = new Date().toISOString();
+    setRequests((prev) => {
+      const next = prev.map((req) =>
+        req.id === id
+          ? {
+              ...req,
+              status: "REJECTED" as const,
+              rejectedBy,
+              rejectionReason: reason,
+              updatedAt: now,
+            }
+          : req
+      );
+      persistRequests(next);
+      return next;
+    });
+    setSelectedRequest(null);
+  };
+
+  const handleMarkPurchased = (id: string) => {
+    const now = new Date().toISOString();
+    setRequests((prev) => {
+      const next = prev.map((req) =>
+        req.id === id
+          ? { ...req, status: "PURCHASED" as const, updatedAt: now }
+          : req
+      );
+      persistRequests(next);
+      return next;
+    });
+    setSelectedRequest(null);
+  };
+
+  const handleUpdateAttachments = (
+    id: string,
+    attachments: AttachmentItem[]
+  ) => {
+    const now = new Date().toISOString();
+    setRequests((prev) => {
+      const next = prev.map((req) =>
+        req.id === id ? { ...req, attachments, updatedAt: now } : req
+      );
+      persistRequests(next);
+      return next;
+    });
+    setSelectedRequest((prev) =>
+      prev && prev.id === id ? { ...prev, attachments, updatedAt: now } : prev
+    );
+  };
+
+  const handleCancelRequest = (
+    id: string,
+    cancelledBy: string,
+    reason: string
+  ) => {
+    const now = new Date().toISOString();
+    setRequests((prev) => {
+      const next = prev.map((req) =>
+        req.id === id
+          ? {
+              ...req,
+              status: "CANCELLED" as const,
+              cancelledBy,
+              cancelledReason: reason,
+              cancelledAt: now,
+              updatedAt: now,
+            }
+          : req
+      );
+      persistRequests(next);
+      return next;
+    });
+    setSelectedRequest(null);
+  };
+
+  const handleDuplicateResubmit = (rejectedReq: ProcurementRequest) => {
+    setSelectedRequest(null);
+    setEditingRequest({
+      ...rejectedReq,
+      id: crypto.randomUUID(),
+      requestNumber: "",
+      status: "PENDING",
+      rejectionReason: undefined,
+      rejectedBy: undefined,
+      areaManagerSignature: undefined,
+      mengetahuiSlots: (rejectedReq.mengetahuiSlots ?? []).map((s) => ({
+        ...s,
+        signature: undefined,
+      })),
+    });
+    setShowForm(true);
+  };
+
+  const handleDeleteRequest = (id: string) => {
+    setRequests((prev) => {
+      const next = prev.filter((r) => r.id !== id);
+      persistRequests(next);
+      return next;
+    });
+    setSelectedRequest(null);
+  };
+
+  // Scope requests by user account:
+  // - Pemohon sees only their own requests
+  // - Mengetahui & Area Manager see requests requiring or having their signature, plus cancelled ones assigned to them
+  // - Admin sees all requests
+  const roleScopedRequests = isPemohon
+    ? requests.filter(
+        (r) =>
+          r.requesterId === currentUser.id ||
+          (!r.requesterId && r.requesterName === currentUser.name)
+      )
+    : isReviewer
+      ? requests.filter(
+          (r) =>
+            needsMySignature(r, role) ||
+            signedByMe(r, role) ||
+            isCancelledRelevantToReviewer(r, role)
+        )
+      : requests;
+
+  const activeScopedRequests = roleScopedRequests.filter(
+    (r) => !isArchivedRequest(r, nowMs)
+  );
+  const archivedScopedRequests = roleScopedRequests.filter((r) =>
+    isArchivedRequest(r, nowMs)
+  );
+
+  const filteredRequests = isReviewer
+    ? reviewerFilter === "ARCHIVE"
+      ? archivedScopedRequests
+      : activeScopedRequests.filter((r) => {
+          if (reviewerFilter === "NEEDS_SIGN") return needsMySignature(r, role);
+          if (reviewerFilter === "SIGNED") return signedByMe(r, role);
+          return true;
+        })
+    : filter === "ARCHIVE"
+      ? archivedScopedRequests
+      : filter === "ALL"
+        ? activeScopedRequests
+        : activeScopedRequests.filter((r) => r.status === filter);
+
+  const pendingCount = isReviewer
+    ? activeScopedRequests.filter((r) => needsMySignature(r, role)).length
+    : activeScopedRequests.filter((r) => r.status === "PENDING").length;
+
+  const revisionCount = activeScopedRequests.filter(
+    (r) => r.status === "REVISION"
+  ).length;
+
+  const activeRoleLabel = getRoleLabel(role, adminConfig);
+  const roleHintText = isAdmin
+    ? `Masuk sebagai ${currentUser.name} (Admin). Kelola akun pengguna, daftar pihak Mengetahui, dan pengaturan surat di Panel Admin.`
+    : isPemohon
+      ? `Halo ${currentUser.name} (${currentUser.division}). Pilih pihak yang perlu Mengetahui saat membuat pengajuan; penyetuju akhir adalah ${adminConfig.areaManagerConfig.label}.`
+      : role === AREA_MANAGER_ROLE_ID
+        ? `Halo ${currentUser.name} (${activeRoleLabel}). Menampilkan pengajuan yang sudah ditandatangani seluruh pihak Mengetahui.`
+        : `Halo ${currentUser.name} (${activeRoleLabel}). Menampilkan pengajuan yang memilih Anda sebagai pihak Mengetahui.`;
+
+  const userSavedSignature = savedSignatures[currentUser.id]?.dataUrl ?? null;
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div className="min-h-dvh bg-[#faf8f5] pb-24 sm:pb-12">
+      <div className="no-print">
+        {/* Top App Bar */}
+        <header className="sticky top-0 z-30 border-b border-[#ebe3d9] bg-white/90 backdrop-blur-md">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#efe5da] text-[#6d4c3a]">
+                <FileText className="h-4.5 w-4.5" />
+              </div>
+              <div>
+                <h1 className="text-sm font-bold leading-tight text-stone-800 sm:text-base">
+                  Pengadaan Kantor
+                </h1>
+                <p className="text-[11px] text-stone-500">
+                  Pengajuan &amp; Tanda Tangan Digital
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {/* Logged-in User Badge */}
+              <div className="flex items-center gap-1.5 rounded-xl border border-[#e6ddd2] bg-[#faf7f2] px-2.5 py-1.5">
+                <UserIcon className="h-3.5 w-3.5 shrink-0 text-[#8a6550]" />
+                <span className="max-w-[120px] truncate text-xs font-semibold text-stone-700 sm:max-w-none">
+                  {currentUser.name}
+                </span>
+                <span className="hidden rounded-md bg-[#efe5da] px-1.5 py-0.5 text-[10px] font-semibold text-[#6d4c3a] md:inline">
+                  {activeRoleLabel}
+                </span>
+              </div>
+
+              {/* Admin Panel Link (Admin only) */}
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#7c5843] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#694836]"
+                >
+                  <Sliders className="h-3.5 w-3.5" />
+                  <span>Panel Admin</span>
+                </Link>
+              )}
+
+              {/* Desktop Create Button (Pemohon only) */}
+              {isPemohon && (
+                <button
+                  type="button"
+                  onClick={() => setShowForm(true)}
+                  className="hidden items-center gap-1.5 rounded-xl bg-[#7c5843] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#694836] sm:inline-flex"
+                >
+                  <Plus className="h-4 w-4" />
+                  Buat Pengajuan
+                </button>
+              )}
+
+              {/* Logout */}
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1 rounded-xl border border-[#e6ddd2] bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-600 transition hover:bg-rose-50 hover:text-rose-700"
+                title="Keluar Akun"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Keluar</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto max-w-5xl space-y-5 px-4 pt-5 sm:px-6 lg:px-8">
+          {/* Role Hint & Personal Wet Signature */}
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+            <div className="flex items-center rounded-2xl border border-[#ebe3d9] bg-[#f6f1ea] px-4 py-3 text-xs leading-relaxed text-[#5c483b] md:col-span-7">
+              {roleHintText}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#efe2d5] bg-[#fbf6f0] px-4 py-3 md:col-span-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#e7d8c8] bg-white text-[#8a6550]">
+                  {userSavedSignature ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={userSavedSignature}
+                      alt="TTD Tersimpan"
+                      className="max-h-full max-w-full object-contain p-0.5"
+                    />
+                  ) : (
+                    <Stamp className="h-4.5 w-4.5 text-[#9c7863]" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-stone-800">
+                    TTD Basah • {currentUser.name}
+                  </p>
+                  <p className="truncate text-[11px] text-stone-500">
+                    {userSavedSignature
+                      ? "Tersimpan & siap dipakai"
+                      : "Belum ada TTD tersimpan"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSavedSigModal(true)}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#decbb8] bg-white px-3 py-1.5 text-xs font-semibold text-[#6d4c3a] transition hover:bg-[#f5ede3]"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                {userSavedSignature ? "Atur" : "Upload"}
+              </button>
+            </div>
+          </div>
+
+          {/* Action Notification Banner (when user action is needed) */}
+          {isReviewer && pendingCount > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#efc9ab] bg-[#fbe8d8] px-4 py-3 text-xs text-[#7d411c]">
+              <div className="flex items-center gap-2.5 font-semibold">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#944d25]">
+                  <Bell className="h-4 w-4" />
+                </span>
+                <span>
+                  Ada {pendingCount} pengajuan yang menunggu tanda tangan Anda.
+                </span>
+              </div>
+              {reviewerFilter !== "NEEDS_SIGN" && (
+                <button
+                  type="button"
+                  onClick={() => setReviewerFilter("NEEDS_SIGN")}
+                  className="rounded-xl bg-[#944d25] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#7a3f1d]"
+                >
+                  Lihat Perlu TTD
+                </button>
+              )}
+            </div>
+          )}
+
+          {isPemohon && revisionCount > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#f2ccb3] bg-[#fcebe0] px-4 py-3 text-xs text-[#8a451f]">
+              <div className="flex items-center gap-2.5 font-semibold">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#b06034]">
+                  <Bell className="h-4 w-4" />
+                </span>
+                <span>
+                  Ada {revisionCount} pengajuan yang perlu Anda revisi.
+                </span>
+              </div>
+              {filter !== "REVISION" && (
+                <button
+                  type="button"
+                  onClick={() => setFilter("REVISION")}
+                  className="rounded-xl bg-[#b06034] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#944d25]"
+                >
+                  Lihat Revisi
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Filter Tabs (Grid + Soft Pastel Badges + Arsip) */}
+          {isReviewer ? (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {(
+                [
+                  {
+                    key: "ALL",
+                    label: "Semua",
+                    count: activeScopedRequests.length,
+                    activeClass:
+                      "border border-[#d8c9b9] bg-[#efe6dc] text-[#4e382b]",
+                    badgeClass: "bg-stone-100 text-stone-600",
+                    activeBadgeClass: "bg-white text-[#4e382b]",
+                  },
+                  {
+                    key: "NEEDS_SIGN",
+                    label: "Perlu TTD",
+                    count: pendingCount,
+                    activeClass:
+                      "border border-[#efc9ab] bg-[#fbe8d8] text-[#8a4b23]",
+                    badgeClass: "bg-[#f4d7bf] text-[#8a4b23]",
+                    activeBadgeClass: "bg-white text-[#8a4b23]",
+                  },
+                  {
+                    key: "SIGNED",
+                    label: "Sudah TTD",
+                    count: activeScopedRequests.filter((r) =>
+                      signedByMe(r, role)
+                    ).length,
+                    activeClass:
+                      "border border-[#c1decc] bg-[#e5f3ea] text-[#285e3f]",
+                    badgeClass: "bg-[#e5f3ea] text-[#285e3f]",
+                    activeBadgeClass: "bg-white text-[#285e3f]",
+                  },
+                  {
+                    key: "ARCHIVE",
+                    label: "Arsip",
+                    count: archivedScopedRequests.length,
+                    activeClass:
+                      "border border-[#bfd9de] bg-[#e5f1f4] text-[#2d5d69]",
+                    badgeClass: "bg-[#e5f1f4] text-[#2d5d69]",
+                    activeBadgeClass: "bg-white text-[#2d5d69]",
+                  },
+                ] as const
+              ).map((tab) => {
+                const active = reviewerFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setReviewerFilter(tab.key)}
+                    className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs font-semibold transition ${
+                      active
+                        ? tab.activeClass
+                        : "border border-[#eae2d8] bg-white text-stone-600 hover:bg-[#faf6f1]"
+                    }`}
+                  >
+                    {tab.key === "ARCHIVE" && (
+                      <Archive className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span className="truncate">{tab.label}</span>
+                    {tab.count > 0 && (
+                      <span
+                        className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                          active ? tab.activeBadgeClass : tab.badgeClass
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-7">
+              {(
+                [
+                  {
+                    key: "ALL",
+                    label: "Semua",
+                    count: activeScopedRequests.length,
+                    activeClass:
+                      "border border-[#d8c9b9] bg-[#efe6dc] text-[#4e382b]",
+                    badgeClass: "bg-stone-100 text-stone-600",
+                    activeBadgeClass: "bg-white text-[#4e382b]",
+                  },
+                  {
+                    key: "PENDING",
+                    label: "Proses",
+                    count: activeScopedRequests.filter(
+                      (r) => r.status === "PENDING"
+                    ).length,
+                    activeClass:
+                      "border border-[#efd2ae] bg-[#fdf0de] text-[#8a5523]",
+                    badgeClass: "bg-[#f8e1c2] text-[#8a5523]",
+                    activeBadgeClass: "bg-white text-[#8a5523]",
+                  },
+                  {
+                    key: "REVISION",
+                    label: "Revisi",
+                    count: activeScopedRequests.filter(
+                      (r) => r.status === "REVISION"
+                    ).length,
+                    activeClass:
+                      "border border-[#efc9ab] bg-[#fbe8d8] text-[#8a4b23]",
+                    badgeClass: "bg-[#f4d7bf] text-[#8a4b23]",
+                    activeBadgeClass: "bg-white text-[#8a4b23]",
+                  },
+                  {
+                    key: "APPROVED",
+                    label: "Disetujui",
+                    count: activeScopedRequests.filter(
+                      (r) => r.status === "APPROVED"
+                    ).length,
+                    activeClass:
+                      "border border-[#c1decc] bg-[#e5f3ea] text-[#285e3f]",
+                    badgeClass: "bg-[#e5f3ea] text-[#285e3f]",
+                    activeBadgeClass: "bg-white text-[#285e3f]",
+                  },
+                  {
+                    key: "REJECTED",
+                    label: "Ditolak",
+                    count: activeScopedRequests.filter(
+                      (r) => r.status === "REJECTED"
+                    ).length,
+                    activeClass:
+                      "border border-[#efc4cc] bg-[#fbe9ec] text-[#8c3b49]",
+                    badgeClass: "bg-[#fbe9ec] text-[#8c3b49]",
+                    activeBadgeClass: "bg-white text-[#8c3b49]",
+                  },
+                  {
+                    key: "CANCELLED",
+                    label: "Batal",
+                    count: activeScopedRequests.filter(
+                      (r) => r.status === "CANCELLED"
+                    ).length,
+                    activeClass:
+                      "border border-stone-300 bg-stone-200 text-stone-800",
+                    badgeClass: "bg-stone-200 text-stone-700",
+                    activeBadgeClass: "bg-white text-stone-800",
+                  },
+                  {
+                    key: "ARCHIVE",
+                    label: "Arsip",
+                    count: archivedScopedRequests.length,
+                    activeClass:
+                      "border border-[#bfd9de] bg-[#e5f1f4] text-[#2d5d69]",
+                    badgeClass: "bg-[#e5f1f4] text-[#2d5d69]",
+                    activeBadgeClass: "bg-white text-[#2d5d69]",
+                  },
+                ] as const
+              ).map((tab) => {
+                const active = filter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setFilter(tab.key)}
+                    className={`flex items-center justify-center gap-1 rounded-xl px-2 py-2.5 text-xs font-semibold transition ${
+                      active
+                        ? tab.activeClass
+                        : "border border-[#eae2d8] bg-white text-stone-600 hover:bg-[#faf6f1]"
+                    }`}
+                  >
+                    {tab.key === "ARCHIVE" && (
+                      <Archive className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span className="truncate">{tab.label}</span>
+                    {tab.count > 0 && (
+                      <span
+                        className={`inline-flex min-w-4.5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                          active ? tab.activeBadgeClass : tab.badgeClass
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Request List (1-col mobile, 2-col tablet/desktop) */}
+          {filteredRequests.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#dfd5c9] bg-white py-12 text-center">
+              <p className="text-sm font-medium text-stone-500">
+                Belum ada pengajuan pada kategori ini.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+              {filteredRequests.map((req) => {
+                const meta = STATUS_META[req.status];
+                const steps = [
+                  { label: "Pemohon", done: Boolean(req.requesterSignature) },
+                  ...(req.mengetahuiSlots ?? []).map((slot) => ({
+                    label: slot.roleLabel,
+                    done: Boolean(slot.signature),
+                  })),
+                  {
+                    label: adminConfig.areaManagerConfig.label,
+                    done: Boolean(req.areaManagerSignature),
+                  },
+                ];
+
+                return (
+                  <button
+                    key={req.id}
+                    type="button"
+                    onClick={() => setSelectedRequest(req)}
+                    className={`flex flex-col justify-between rounded-2xl border border-[#ebe3d9] bg-white p-4 text-left shadow-2xs transition hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.99] ${meta.cardAccent}`}
+                  >
+                    <div className="flex w-full items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-[11px] font-semibold text-stone-400">
+                            {req.requestNumber}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${meta.badge}`}
+                          >
+                            {meta.icon}
+                            {meta.label}
+                          </span>
+                        </div>
+                        <h3 className="line-clamp-2 text-sm font-semibold text-stone-800">
+                          {req.title}
+                        </h3>
+                        <p className="truncate text-xs text-stone-500">
+                          {req.requesterName} • {req.division}
+                        </p>
+                      </div>
+                      <ChevronRight className="h-5 w-5 shrink-0 text-stone-300" />
+                    </div>
+
+                    <div className="mt-3 w-full space-y-2.5">
+                      {/* Dynamic signature progress */}
+                      <div className="flex flex-wrap gap-1.5">
+                        {steps.map((step, idx) => (
+                          <div
+                            key={`${step.label}-${idx}`}
+                            className={`flex-1 min-w-[70px] rounded-lg border px-1.5 py-1 text-center text-[10px] font-semibold truncate ${
+                              step.done
+                                ? "border-[#c5e0d0] bg-[#eef7f1] text-[#2e6646]"
+                                : "border-[#f0eae2] bg-[#faf7f3] text-stone-400"
+                            }`}
+                          >
+                            {step.done ? "✓ " : ""}
+                            {step.label}
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center justify-between border-t border-[#f2ece4] pt-2.5 text-xs">
+                        <span className="text-stone-400">
+                          {formatDateTime(req.createdAt)}
+                        </span>
+                        <span className="rounded-lg bg-[#f7efe6] px-2.5 py-0.5 font-bold text-[#6d4c3a]">
+                          {formatRupiah(req.totalAmount)}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </main>
+
+        {/* Mobile Floating Action Button (Pemohon only) */}
+        {isPemohon && (
+          <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-end px-4 sm:hidden">
+            <button
+              type="button"
+              onClick={() => setShowForm(true)}
+              className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-[#7c5843] px-5 py-3.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#694836] active:scale-95"
+            >
+              <Plus className="h-5 w-5" />
+              Buat Pengajuan
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Modals */}
+      {showForm && isPemohon && (
+        <ProcurementForm
+          onClose={() => {
+            setShowForm(false);
+            setEditingRequest(null);
+          }}
+          onSubmit={handleCreate}
+          savedSignatureUrl={userSavedSignature}
+          initialRequest={editingRequest}
+          adminConfig={adminConfig}
+          currentUser={currentUser}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      )}
+
+      {showSavedSigModal && (
+        <SavedSignatureModal
+          userId={currentUser.id}
+          userName={currentUser.name}
+          roleLabel={activeRoleLabel}
+          currentSignatureUrl={userSavedSignature}
+          onSave={handleSaveSignature}
+          onClose={() => setShowSavedSigModal(false)}
+        />
+      )}
+
+      {selectedRequest && (
+        <RequestDetailModal
+          request={selectedRequest}
+          currentRole={role}
+          savedSignatureUrl={userSavedSignature}
+          adminConfig={adminConfig}
+          currentUser={currentUser}
+          onClose={() => setSelectedRequest(null)}
+          onSign={handleSign}
+          onRequestRevision={handleRequestRevision}
+          onReject={handleReject}
+          onMarkPurchased={handleMarkPurchased}
+          onCancelRequest={handleCancelRequest}
+          onDuplicateResubmit={handleDuplicateResubmit}
+          onDeleteRequest={handleDeleteRequest}
+          onUpdateAttachments={handleUpdateAttachments}
+          onEditRevision={(req) => {
+            setSelectedRequest(null);
+            setEditingRequest(req);
+            setShowForm(true);
+          }}
+        />
+      )}
     </div>
   );
 }

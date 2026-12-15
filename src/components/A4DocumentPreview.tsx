@@ -1,0 +1,761 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Printer, X } from "lucide-react";
+import {
+  AttachmentItem,
+  ProcurementRequest,
+  RenderedAttachmentPage,
+  SignatureRecord,
+  UserRole,
+} from "@/types/procurement";
+import { formatDateTime, formatLongDate, formatRupiah } from "@/lib/format";
+import {
+  AdminConfig,
+  AREA_MANAGER_ROLE_ID,
+  DEFAULT_ADMIN_CONFIG,
+  getRoleLabel,
+} from "@/lib/adminConfig";
+import {
+  dataUrlToUint8Array,
+  renderPdfBufferToImages,
+} from "@/lib/pdfRenderer";
+
+export interface DraftSignaturePreview {
+  role: UserRole;
+  signerName: string;
+  dataUrl: string;
+}
+
+interface A4SheetProps {
+  request: ProcurementRequest;
+  draftSignature?: DraftSignaturePreview | null;
+  attachmentPageCount?: number;
+  adminConfig?: AdminConfig;
+}
+
+interface A4DocumentPreviewProps {
+  request: ProcurementRequest;
+  onClose: () => void;
+  adminConfig?: AdminConfig;
+}
+
+// 210mm x 297mm at 96dpi
+const A4_WIDTH_PX = 794;
+const A4_HEIGHT_PX = 1123;
+const A4_PAGE_GAP_PX = 16;
+
+// Usable content area inside 15mm margins + 10mm page header
+const USABLE_WIDTH_MM = 180;
+const USABLE_HEIGHT_MM = 252;
+const BLOCK_CAPTION_MM = 6;
+const BLOCK_GAP_MM = 5;
+
+interface AttachmentVisualBlock {
+  id: string;
+  label: string;
+  dataUrl: string;
+  widthMm: number;
+  heightMm: number;
+}
+
+function useResolvedAttachments(attachments: AttachmentItem[]) {
+  const [fallbackPages, setFallbackPages] = useState<
+    Record<string, RenderedAttachmentPage[]>
+  >({});
+
+  useEffect(() => {
+    let cancelled = false;
+    const missingPdfs = attachments.filter(
+      (att) =>
+        (att.type === "application/pdf" ||
+          att.name.toLowerCase().endsWith(".pdf")) &&
+        (!att.renderedPages || att.renderedPages.length === 0) &&
+        att.dataUrl.startsWith("data:application/pdf") &&
+        !fallbackPages[att.id]
+    );
+
+    if (missingPdfs.length === 0) return;
+
+    (async () => {
+      for (const att of missingPdfs) {
+        try {
+          const bytes = dataUrlToUint8Array(att.dataUrl);
+          const pages = await renderPdfBufferToImages(bytes);
+          if (!cancelled && pages.length > 0) {
+            setFallbackPages((prev) => ({ ...prev, [att.id]: pages }));
+          }
+        } catch {
+          // ignore invalid pdf dataUrl
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [attachments, fallbackPages]);
+
+  return useMemo(
+    () =>
+      attachments.map((att) =>
+        att.renderedPages && att.renderedPages.length > 0
+          ? att
+          : fallbackPages[att.id]
+            ? { ...att, renderedPages: fallbackPages[att.id] }
+            : att
+      ),
+    [attachments, fallbackPages]
+  );
+}
+
+function buildAttachmentBlocks(
+  attachments: AttachmentItem[]
+): AttachmentVisualBlock[] {
+  const blocks: AttachmentVisualBlock[] = [];
+
+  attachments.forEach((att, attIdx) => {
+    const isPdf =
+      att.type === "application/pdf" ||
+      att.name.toLowerCase().endsWith(".pdf");
+
+    if (isPdf && att.renderedPages && att.renderedPages.length > 0) {
+      att.renderedPages.forEach((page, pageIdx) => {
+        const ratio = page.height / Math.max(1, page.width);
+        const maxH = USABLE_HEIGHT_MM - BLOCK_CAPTION_MM;
+        let wMm = USABLE_WIDTH_MM;
+        let hMm = wMm * ratio;
+        if (hMm > maxH) {
+          hMm = maxH;
+          wMm = hMm / ratio;
+        }
+        blocks.push({
+          id: `${att.id}-p${pageIdx}`,
+          label:
+            att.renderedPages && att.renderedPages.length > 1
+              ? `Lampiran #${attIdx + 1}: ${att.name} (Hal ${pageIdx + 1}/${att.renderedPages.length})`
+              : `Lampiran #${attIdx + 1}: ${att.name}`,
+          dataUrl: page.dataUrl,
+          widthMm: wMm,
+          heightMm: hMm,
+        });
+      });
+    } else if (!isPdf) {
+      const pxW = att.width || 1000;
+      const pxH = att.height || 750;
+      const ratio = pxH / Math.max(1, pxW);
+      // Scale small screenshots/images naturally (~120dpi = 4.72px/mm), cap at full usable width
+      let wMm = Math.min(USABLE_WIDTH_MM, Math.max(70, pxW / 4.72));
+      let hMm = wMm * ratio;
+      const maxH = USABLE_HEIGHT_MM - BLOCK_CAPTION_MM;
+      if (hMm > maxH) {
+        hMm = maxH;
+        wMm = hMm / ratio;
+      }
+      blocks.push({
+        id: att.id,
+        label: `Lampiran #${attIdx + 1}: ${att.name}`,
+        dataUrl: att.dataUrl,
+        widthMm: wMm,
+        heightMm: hMm,
+      });
+    }
+  });
+
+  return blocks;
+}
+
+function packAttachmentPages(
+  attachments: AttachmentItem[]
+): AttachmentVisualBlock[][] {
+  const blocks = buildAttachmentBlocks(attachments);
+  if (blocks.length === 0) return [];
+
+  const pages: AttachmentVisualBlock[][] = [];
+  let currentPage: AttachmentVisualBlock[] = [];
+  let usedHeightMm = 0;
+
+  for (const block of blocks) {
+    const neededMm =
+      block.heightMm +
+      BLOCK_CAPTION_MM +
+      (currentPage.length > 0 ? BLOCK_GAP_MM : 0);
+
+    if (
+      currentPage.length > 0 &&
+      usedHeightMm + neededMm > USABLE_HEIGHT_MM
+    ) {
+      pages.push(currentPage);
+      currentPage = [block];
+      usedHeightMm = block.heightMm + BLOCK_CAPTION_MM;
+    } else {
+      currentPage.push(block);
+      usedHeightMm += neededMm;
+    }
+  }
+
+  if (currentPage.length > 0) {
+    pages.push(currentPage);
+  }
+
+  return pages;
+}
+
+function LetterSignatureSlot({
+  heading,
+  defaultName,
+  roleSubtitle,
+  signature,
+  isDraft = false,
+}: {
+  heading: string;
+  defaultName: string;
+  roleSubtitle: string;
+  signature?: SignatureRecord;
+  isDraft?: boolean;
+}) {
+  return (
+    <div className="flex flex-col items-center text-center">
+      <p className="text-[11px] font-bold text-slate-900">{heading}</p>
+      <div
+        className={`my-1 flex h-[17mm] w-[42mm] items-center justify-center px-1 ${
+          isDraft
+            ? "rounded border border-dashed border-blue-400 bg-blue-50/40"
+            : ""
+        }`}
+      >
+        {signature && signature.dataUrl ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={signature.dataUrl}
+            alt={`TTD ${roleSubtitle}`}
+            className="max-h-full max-w-full object-contain"
+          />
+        ) : (
+          <span className="text-[9px] italic text-slate-300">
+            (Belum TTD)
+          </span>
+        )}
+      </div>
+      <p className="text-[11px] font-bold underline text-slate-900">
+        {signature ? signature.signerName : defaultName}
+      </p>
+      <p className="text-[10.5px] text-slate-800">{roleSubtitle}</p>
+      {signature?.signedAt && (
+        <p className="mt-0.5 font-sans text-[8.5px] text-slate-500/70">
+          {formatDateTime(signature.signedAt)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function A4Sheet({
+  request,
+  draftSignature,
+  attachmentPageCount = 0,
+  adminConfig = DEFAULT_ADMIN_CONFIG,
+}: A4SheetProps) {
+  const getSignatureForRole = (
+    role: UserRole,
+    existing?: SignatureRecord
+  ): { record?: SignatureRecord; isDraft: boolean } => {
+    if (existing) return { record: existing, isDraft: false };
+    if (draftSignature && draftSignature.role === role) {
+      const label = getRoleLabel(role, adminConfig);
+      return {
+        record: {
+          signerName: draftSignature.signerName || label,
+          role,
+          label,
+          dataUrl: draftSignature.dataUrl,
+          signedAt: new Date().toISOString(),
+        },
+        isDraft: true,
+      };
+    }
+    return { record: undefined, isDraft: false };
+  };
+
+  const areaMgr = getSignatureForRole(
+    AREA_MANAGER_ROLE_ID,
+    request.areaManagerSignature
+  );
+
+  const mengetahuiSlots = request.mengetahuiSlots ?? [];
+  const totalSigners = 2 + mengetahuiSlots.length;
+  const signatureGridCols = totalSigners >= 5 ? "grid-cols-3" : "grid-cols-2";
+
+  // Pad table to at least 3 rows to match the formal PDF template
+  const minRows = Math.max(3, request.items.length);
+  const displayRows = Array.from({ length: minRows }, (_, idx) => {
+    return request.items[idx] ?? null;
+  });
+  const showPurposeColumn = request.showPurposeInTable !== false;
+
+  return (
+    <div
+      className="a4-print-sheet relative h-[297mm] w-[210mm] origin-top-left overflow-hidden bg-white shadow-2xl"
+      style={{ fontFamily: '"Times New Roman", Times, Georgia, serif' }}
+    >
+      {/* Full-bleed A4 Letterhead Background */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={adminConfig.letterheadDataUrl || "/images/kop-surat-a4.jpg"}
+        alt="Kop Surat"
+        className="pointer-events-none absolute inset-0 h-full w-full object-fill select-none"
+      />
+
+      {/* Document Content Area */}
+      <div className="relative z-10 flex h-full flex-col justify-between px-[16mm] pt-[50mm] pb-[22mm] text-[11.5px] leading-relaxed text-slate-900">
+        <div className="space-y-4">
+          {/* Date (Top Right) & Letter Header */}
+          <div className="space-y-0.5 font-bold">
+            <p className="text-right">
+              {request.city || "Balikpapan"},{" "}
+              {formatLongDate(request.letterDate || request.createdAt)}
+            </p>
+            <div className="mt-1 grid grid-cols-[68px_10px_1fr]">
+              <span>No</span>
+              <span>:</span>
+              <span>{request.requestNumber}</span>
+            </div>
+            <div className="grid grid-cols-[68px_10px_1fr]">
+              <span>Perihal</span>
+              <span>:</span>
+              <span>{request.title}</span>
+            </div>
+            <div className="grid grid-cols-[68px_10px_1fr]">
+              <span>Lampiran</span>
+              <span>:</span>
+              <span>
+                {attachmentPageCount > 0
+                  ? `${attachmentPageCount} lembar`
+                  : "-"}
+              </span>
+            </div>
+          </div>
+
+          {/* Recipient */}
+          <div className="pt-1 leading-snug">
+            <p className="font-bold">Kepada Yth,</p>
+            <p className="font-bold italic">
+              {request.recipientName ||
+                `Bapak ${areaMgr.record?.signerName || "Eko Agung Suprobo"}`}
+            </p>
+            <p>{request.recipientTitle || "Area Manager Kalimantan (A6)"}</p>
+            <p className="font-bold">Di tempat,</p>
+          </div>
+
+          {/* Opening */}
+          <div className="space-y-2 pt-1">
+            <p className="font-bold">
+              {request.openingGreeting || "Dengan Hormat,"}
+            </p>
+            {request.introParagraph ? (
+              <p className="whitespace-pre-line indent-8 text-justify">
+                {request.introParagraph}
+              </p>
+            ) : (
+              <p className="indent-8 text-justify">
+                Sehubungan dengan{" "}
+                <span className="font-bold">{request.title}</span>, kami
+                mengajukan dana sebesar{" "}
+                <span className="font-bold">
+                  {formatRupiah(request.totalAmount)}
+                </span>{" "}
+                untuk {request.purpose}.
+              </p>
+            )}
+          </div>
+
+          {/* 5 or 6-Column Formal Table */}
+          <table className="w-full border-collapse bg-white/80 text-[11px]">
+            <thead>
+              <tr className="font-bold text-slate-900">
+                <th className="w-8 border border-slate-800 px-1.5 py-2 text-center">
+                  NO
+                </th>
+                <th className="border border-slate-800 px-2 py-2 text-center">
+                  Deskripsi
+                </th>
+                <th className="w-16 border border-slate-800 px-1.5 py-2 text-center">
+                  QTY
+                </th>
+                <th className="w-24 border border-slate-800 px-1.5 py-2 text-center">
+                  HARGA
+                </th>
+                <th className="w-24 border border-slate-800 px-1.5 py-2 text-center">
+                  TOTAL
+                  <br />
+                  HARGA
+                </th>
+                {showPurposeColumn && (
+                  <th className="w-44 border border-slate-800 px-2 py-2 text-center">
+                    LATAR BELAKANG
+                    <br />
+                    PENGAJUAN
+                  </th>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {displayRows.map((item, idx) => (
+                <tr key={item ? item.id : `empty-${idx}`}>
+                  <td className="border border-slate-800 px-1.5 py-1.5 text-center font-bold">
+                    {idx + 1}
+                  </td>
+                  <td className="border border-slate-800 px-2 py-1.5 align-top">
+                    {item ? item.name : ""}
+                  </td>
+                  <td className="border border-slate-800 px-1.5 py-1.5 text-center font-bold align-top">
+                    {item ? `${item.quantity} ${item.unit}` : ""}
+                  </td>
+                  <td className="border border-slate-800 px-1.5 py-1.5 text-center font-bold align-top">
+                    {item ? formatRupiah(item.estimatedPrice) : ""}
+                  </td>
+                  <td className="border border-slate-800 px-1.5 py-1.5 text-center font-bold align-top">
+                    {item
+                      ? formatRupiah(item.quantity * item.estimatedPrice)
+                      : ""}
+                  </td>
+                  {showPurposeColumn && idx === 0 && (
+                    <td
+                      rowSpan={displayRows.length + 1}
+                      className="border border-slate-800 px-2.5 py-2 text-center align-middle text-[10.5px] leading-snug"
+                    >
+                      {request.purpose}
+                    </td>
+                  )}
+                </tr>
+              ))}
+              <tr className="font-bold">
+                <td
+                  colSpan={4}
+                  className="border border-slate-800 px-2 py-1.5 text-center"
+                >
+                  TOTAL
+                </td>
+                <td className="border border-slate-800 px-1.5 py-1.5 text-center">
+                  {formatRupiah(request.totalAmount)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          {request.status === "REJECTED" && request.rejectionReason && (
+            <div className="rounded border border-rose-400 bg-rose-50/90 px-3 py-1.5 text-[10.5px] text-rose-800">
+              <strong>Catatan Penolakan ({request.rejectedBy}):</strong>{" "}
+              {request.rejectionReason}
+            </div>
+          )}
+
+          {request.status === "CANCELLED" && (
+            <div className="rounded border border-stone-400 bg-stone-100/95 px-3 py-1.5 text-[10.5px] text-stone-800">
+              <strong>DIBATALKAN ({request.cancelledBy || request.requesterName}):</strong>{" "}
+              {request.cancelledReason || "Pengajuan dibatalkan oleh pemohon."}
+            </div>
+          )}
+
+          {/* Closing Paragraph */}
+          {request.closingParagraph ? (
+            <p className="whitespace-pre-line pt-1 text-justify">
+              {request.closingParagraph}
+            </p>
+          ) : (
+            <p className="pt-1 text-justify">
+              Demikian pengajuan dana ini kami sampaikan. Kami mohon persetujuan
+              Bapak agar <span className="font-semibold">{request.title}</span>{" "}
+              dapat diproses. Atas perhatian dan persetujuannya, kami
+              mengucapkan terima kasih.
+            </p>
+          )}
+        </div>
+
+        {/* Dynamic Signature Block (Pemohon + Selected Mengetahui + Area Manager) */}
+        <div className={`mt-4 grid ${signatureGridCols} gap-x-8 gap-y-4 pt-2`}>
+          <LetterSignatureSlot
+            heading={adminConfig.pemohonConfig.signatureHeading}
+            defaultName={request.requesterName}
+            roleSubtitle={request.division}
+            signature={request.requesterSignature}
+          />
+          {mengetahuiSlots.map((slot) => {
+            const resolved = getSignatureForRole(slot.id, slot.signature);
+            return (
+              <LetterSignatureSlot
+                key={slot.id}
+                heading="Mengetahui,"
+                defaultName={slot.defaultName}
+                roleSubtitle={slot.subtitle}
+                signature={resolved.record}
+                isDraft={resolved.isDraft}
+              />
+            );
+          })}
+          <LetterSignatureSlot
+            heading={adminConfig.areaManagerConfig.signatureHeading}
+            defaultName={adminConfig.areaManagerConfig.defaultName}
+            roleSubtitle={adminConfig.areaManagerConfig.letterSubtitle}
+            signature={areaMgr.record}
+            isDraft={areaMgr.isDraft}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Plain white A4 sheet (without letterhead background) holding one or more packed attachments.
+ */
+export function A4AttachmentPageSheet({
+  blocks,
+  pageIndex,
+  totalAttachmentPages,
+  requestNumber,
+}: {
+  blocks: AttachmentVisualBlock[];
+  pageIndex: number;
+  totalAttachmentPages: number;
+  requestNumber: string;
+}) {
+  return (
+    <div className="a4-print-sheet relative flex h-[297mm] w-[210mm] flex-col overflow-hidden bg-white p-[15mm] text-slate-900 shadow-2xl">
+      {/* Minimal plain header */}
+      <div className="mb-3 flex h-[7mm] items-center justify-between border-b border-slate-300 pb-1.5 text-[11px]">
+        <span className="font-bold tracking-wide uppercase text-slate-700">
+          Lampiran ({pageIndex + 1}/{totalAttachmentPages})
+        </span>
+        <span className="font-mono text-[10px] text-slate-500">
+          Ref: {requestNumber}
+        </span>
+      </div>
+
+      {/* Packed Attachment Blocks */}
+      <div
+        className="flex flex-1 flex-col items-center justify-start overflow-hidden"
+        style={{ gap: `${BLOCK_GAP_MM}mm` }}
+      >
+        {blocks.map((block) => (
+          <div
+            key={block.id}
+            className="flex w-full flex-col items-center"
+          >
+            <p className="mb-1 w-full truncate text-left text-[10px] font-semibold text-slate-600">
+              {block.label}
+            </p>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={block.dataUrl}
+              alt={block.label}
+              style={{
+                width: `${block.widthMm}mm`,
+                height: `${block.heightMm}mm`,
+              }}
+              className="object-contain"
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function ScaledA4Preview({
+  request,
+  draftSignature,
+  adminConfig = DEFAULT_ADMIN_CONFIG,
+}: {
+  request: ProcurementRequest;
+  draftSignature?: DraftSignaturePreview | null;
+  adminConfig?: AdminConfig;
+}) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(0.5);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const updateScale = () => {
+      const width = el.clientWidth;
+      if (width > 0) {
+        setScale(Math.min(1, width / A4_WIDTH_PX));
+      }
+    };
+
+    updateScale();
+    const observer = new ResizeObserver(updateScale);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const resolvedAttachments = useResolvedAttachments(
+    request.attachments ?? []
+  );
+
+  const attachmentPages = useMemo(
+    () => packAttachmentPages(resolvedAttachments),
+    [resolvedAttachments]
+  );
+
+  const totalPages = 1 + attachmentPages.length;
+  const totalUnscaledHeight =
+    totalPages * A4_HEIGHT_PX + (totalPages - 1) * A4_PAGE_GAP_PX;
+
+  return (
+    <div
+      ref={containerRef}
+      className="w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-200/70"
+      style={{ height: `${Math.round(totalUnscaledHeight * scale)}px` }}
+    >
+      <div
+        className="flex flex-col"
+        style={{
+          width: `${A4_WIDTH_PX}px`,
+          gap: `${A4_PAGE_GAP_PX}px`,
+          transform: `scale(${scale})`,
+          transformOrigin: "top left",
+        }}
+      >
+        <A4Sheet
+          request={request}
+          draftSignature={draftSignature}
+          attachmentPageCount={attachmentPages.length}
+          adminConfig={adminConfig}
+        />
+        {attachmentPages.map((blocks, idx) => (
+          <A4AttachmentPageSheet
+            key={`att-page-${idx}`}
+            blocks={blocks}
+            pageIndex={idx}
+            totalAttachmentPages={attachmentPages.length}
+            requestNumber={request.requestNumber}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function A4DocumentPreview({
+  request,
+  onClose,
+  adminConfig = DEFAULT_ADMIN_CONFIG,
+}: A4DocumentPreviewProps) {
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(1);
+
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+
+    const updateScale = () => {
+      const padding = window.innerWidth < 640 ? 24 : 48;
+      const available = el.clientWidth - padding;
+      if (available > 0) {
+        setScale(Math.min(1, available / A4_WIDTH_PX));
+      }
+    };
+
+    updateScale();
+    const observer = new ResizeObserver(updateScale);
+    observer.observe(el);
+    window.addEventListener("resize", updateScale);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateScale);
+    };
+  }, []);
+
+  const resolvedAttachments = useResolvedAttachments(
+    request.attachments ?? []
+  );
+
+  const attachmentPages = useMemo(
+    () => packAttachmentPages(resolvedAttachments),
+    [resolvedAttachments]
+  );
+
+  const totalPages = 1 + attachmentPages.length;
+  const totalUnscaledHeight =
+    totalPages * A4_HEIGHT_PX + (totalPages - 1) * A4_PAGE_GAP_PX;
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-slate-900/80 backdrop-blur-xs print:static print:block print:bg-transparent">
+      {/* Toolbar (hidden when printing) */}
+      <div className="no-print flex items-center justify-between border-b border-slate-700 bg-slate-900 px-4 py-3 text-white">
+        <div>
+          <h2 className="text-sm font-semibold">
+            Pratinjau Dokumen A4 ({totalPages} Halaman)
+          </h2>
+          <p className="text-[11px] text-slate-400">
+            {request.requestNumber} • Gunakan Cetak / Simpan sebagai PDF
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+          >
+            <Printer className="h-4 w-4" />
+            Cetak / PDF
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl bg-slate-800 p-2 text-slate-300 hover:bg-slate-700 hover:text-white"
+            aria-label="Tutup Pratinjau"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Scrollable Responsive A4 Viewport */}
+      <div
+        ref={viewportRef}
+        className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 print:overflow-visible print:p-0"
+      >
+        <div
+          className="mx-auto print:h-auto! print:w-auto!"
+          style={{
+            width: `${Math.round(A4_WIDTH_PX * scale)}px`,
+            height: `${Math.round(totalUnscaledHeight * scale)}px`,
+          }}
+        >
+          <div
+            className="flex flex-col print:block print:transform-none!"
+            style={{
+              width: `${A4_WIDTH_PX}px`,
+              gap: `${A4_PAGE_GAP_PX}px`,
+              transform: `scale(${scale})`,
+              transformOrigin: "top left",
+            }}
+          >
+            <A4Sheet
+              request={request}
+              attachmentPageCount={attachmentPages.length}
+              adminConfig={adminConfig}
+            />
+            {attachmentPages.map((blocks, idx) => (
+              <A4AttachmentPageSheet
+                key={`att-page-${idx}`}
+                blocks={blocks}
+                pageIndex={idx}
+                totalAttachmentPages={attachmentPages.length}
+                requestNumber={request.requestNumber}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
