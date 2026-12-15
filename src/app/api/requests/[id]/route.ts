@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase, requireSessionUser } from "@/lib/supabaseServer";
+import { notifyProcurementEvent } from "@/lib/wahaServer";
 import { AttachmentItem, SignatureRecord } from "@/types/procurement";
 
 const UUID_REGEX =
@@ -66,6 +67,11 @@ export async function PATCH(
       if (error) {
         return NextResponse.json({ error: error.message }, { status: 500 });
       }
+      await notifyProcurementEvent({
+        requestId: id,
+        event: "APPROVED",
+        actorName: user.name,
+      });
       return NextResponse.json({ ok: true });
     }
 
@@ -77,6 +83,11 @@ export async function PATCH(
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
+    await notifyProcurementEvent({
+      requestId: id,
+      event: "MENGETAHUI_SIGNED",
+      actorName: user.name,
+    });
     return NextResponse.json({ ok: true });
   }
 
@@ -96,6 +107,12 @@ export async function PATCH(
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
+    await notifyProcurementEvent({
+      requestId: id,
+      event: "REVISION",
+      actorName: user.name,
+      note: body.note ?? "",
+    });
     return NextResponse.json({ ok: true });
   }
 
@@ -115,6 +132,12 @@ export async function PATCH(
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
+    await notifyProcurementEvent({
+      requestId: id,
+      event: "REJECTED",
+      actorName: user.name,
+      note: body.note ?? "",
+    });
     return NextResponse.json({ ok: true });
   }
 
@@ -139,6 +162,12 @@ export async function PATCH(
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
+    await notifyProcurementEvent({
+      requestId: id,
+      event: "CANCELLED",
+      actorName: user.name,
+      note: body.note ?? "",
+    });
     return NextResponse.json({ ok: true });
   }
 

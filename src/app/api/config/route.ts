@@ -1,9 +1,16 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase, requireSessionUser } from "@/lib/supabaseServer";
-import { AdminConfig, DEFAULT_ADMIN_CONFIG } from "@/lib/adminConfig";
+import {
+  AdminConfig,
+  DEFAULT_ADMIN_CONFIG,
+  DEFAULT_WAHA_CONFIG,
+} from "@/lib/adminConfig";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    const sessionUser = await requireSessionUser(req);
+    const isAdmin = sessionUser?.roleId === "ADMIN";
+
     const supabase = getServerSupabase();
     const { data, error } = await supabase
       .from("admin_settings")
@@ -15,6 +22,7 @@ export async function GET() {
       return NextResponse.json({ config: DEFAULT_ADMIN_CONFIG });
     }
 
+    const rawWaha = data.waha_config ?? DEFAULT_WAHA_CONFIG;
     const config: AdminConfig = {
       defaultCity: data.default_city ?? DEFAULT_ADMIN_CONFIG.defaultCity,
       letterNumberPrefix:
@@ -35,6 +43,9 @@ export async function GET() {
       mengetahuiOptions: Array.isArray(data.mengetahui_options)
         ? data.mengetahui_options
         : DEFAULT_ADMIN_CONFIG.mengetahuiOptions,
+      wahaConfig: isAdmin
+        ? { ...DEFAULT_WAHA_CONFIG, ...rawWaha }
+        : { ...DEFAULT_WAHA_CONFIG, enabled: Boolean(rawWaha?.enabled), apiKey: "", baseUrl: "" },
     };
     return NextResponse.json({ config });
   } catch {
@@ -65,6 +76,17 @@ export async function PUT(req: Request) {
       pemohon_config: config.pemohonConfig,
       area_manager_config: config.areaManagerConfig,
       mengetahui_options: config.mengetahuiOptions,
+      ...(config.wahaConfig
+        ? {
+            waha_config: {
+              ...DEFAULT_WAHA_CONFIG,
+              ...config.wahaConfig,
+              baseUrl: (config.wahaConfig.baseUrl ?? "").trim().replace(/\/+$/, ""),
+              apiKey: (config.wahaConfig.apiKey ?? "").trim(),
+              sessionName: (config.wahaConfig.sessionName ?? "default").trim() || "default",
+            },
+          }
+        : {}),
       updated_at: new Date().toISOString(),
     });
 

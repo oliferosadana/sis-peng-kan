@@ -22,6 +22,7 @@ create table if not exists public.admin_settings (
     {"id":"SPV_OPERASIONAL","label":"SPV Operasional","defaultName":"Hendrik Saputra","letterSubtitle":"Area SPV Operasional (A6)","signatureHeading":"Mengetahui,"},
     {"id":"SPV_HRGA","label":"SPV HR & GA","defaultName":"Dewi Anggraini","letterSubtitle":"Area SPV HR & GA (A6)","signatureHeading":"Mengetahui,"}
   ]'::jsonb,
+  waha_config jsonb not null default '{"enabled":false,"baseUrl":"","apiKey":"","sessionName":"default","notifyOnCreated":true,"notifyOnMengetahuiSigned":true,"notifyOnApproved":true,"notifyOnRevision":true,"notifyOnRejected":true,"notifyOnCancelled":true}'::jsonb,
   updated_at timestamptz not null default now()
 );
 

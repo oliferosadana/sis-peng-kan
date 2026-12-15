@@ -11,6 +11,32 @@ export interface MengetahuiOption {
   signatureHeading: string;
 }
 
+export interface WahaConfig {
+  enabled: boolean;
+  baseUrl: string;
+  apiKey: string;
+  sessionName: string;
+  notifyOnCreated: boolean;
+  notifyOnMengetahuiSigned: boolean;
+  notifyOnApproved: boolean;
+  notifyOnRevision: boolean;
+  notifyOnRejected: boolean;
+  notifyOnCancelled: boolean;
+}
+
+export const DEFAULT_WAHA_CONFIG: WahaConfig = {
+  enabled: false,
+  baseUrl: "",
+  apiKey: "",
+  sessionName: "default",
+  notifyOnCreated: true,
+  notifyOnMengetahuiSigned: true,
+  notifyOnApproved: true,
+  notifyOnRevision: true,
+  notifyOnRejected: true,
+  notifyOnCancelled: true,
+};
+
 export interface AdminConfig {
   defaultCity: string;
   letterNumberPrefix: string;
@@ -30,6 +56,7 @@ export interface AdminConfig {
     signatureHeading: string;
   };
   mengetahuiOptions: MengetahuiOption[];
+  wahaConfig?: WahaConfig;
 }
 
 export const DEFAULT_ADMIN_CONFIG: AdminConfig = {
@@ -86,6 +113,7 @@ export const DEFAULT_ADMIN_CONFIG: AdminConfig = {
       signatureHeading: "Mengetahui,",
     },
   ],
+  wahaConfig: DEFAULT_WAHA_CONFIG,
 };
 
 export function loadAdminConfig(): AdminConfig {

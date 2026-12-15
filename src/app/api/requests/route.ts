@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase, requireSessionUser } from "@/lib/supabaseServer";
+import { notifyProcurementEvent } from "@/lib/wahaServer";
 import {
   AttachmentItem,
   MengetahuiSlot,
@@ -299,6 +300,12 @@ export async function POST(req: Request) {
       }))
     );
   }
+
+  await notifyProcurementEvent({
+    requestId: body.id,
+    event: "CREATED",
+    actorName: user.name,
+  });
 
   return NextResponse.json({ ok: true });
 }

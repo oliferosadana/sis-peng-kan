@@ -20,14 +20,19 @@ import {
   Search,
   Check,
   X,
+  MessageCircle,
+  Send,
+  Wifi,
 } from "lucide-react";
 import {
   AdminConfig,
   AREA_MANAGER_ROLE_ID,
   DEFAULT_ADMIN_CONFIG,
+  DEFAULT_WAHA_CONFIG,
   getRoleLabel,
   MengetahuiOption,
   PEMOHON_ROLE_ID,
+  WahaConfig,
 } from "@/lib/adminConfig";
 import { ADMIN_ROLE_ID, normalizeWhatsappNumber, UserAccount } from "@/lib/userAccounts";
 import {
@@ -78,6 +83,17 @@ export default function AdminPage() {
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [userError, setUserError] = useState<string | null>(null);
   const letterheadInputRef = useRef<HTMLInputElement | null>(null);
+
+  // WAHA Gateway state
+  const [wahaTestPhone, setWahaTestPhone] = useState("");
+  const [wahaTestMessage, setWahaTestMessage] = useState(
+    "✅ Tes koneksi WAHA Gateway dari Sistem Pengadaan Kantor berhasil."
+  );
+  const [wahaStatusText, setWahaStatusText] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+  const [wahaBusy, setWahaBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -399,6 +415,118 @@ export default function AdminPage() {
     showToast("Data pengajuan dihapus dari database.");
   };
 
+  const waha: WahaConfig = {
+    ...DEFAULT_WAHA_CONFIG,
+    ...(config.wahaConfig ?? {}),
+  };
+
+  const updateWahaField = <K extends keyof WahaConfig>(
+    key: K,
+    value: WahaConfig[K]
+  ) => {
+    setConfig((prev) => ({
+      ...prev,
+      wahaConfig: {
+        ...DEFAULT_WAHA_CONFIG,
+        ...(prev.wahaConfig ?? {}),
+        [key]: value,
+      },
+    }));
+  };
+
+  const handleSaveWaha = async () => {
+    try {
+      await saveAdminConfigRemote(config);
+      showToast("Konfigurasi WAHA Gateway berhasil disimpan.");
+    } catch (err) {
+      setWahaStatusText({
+        ok: false,
+        text: err instanceof Error ? err.message : "Gagal menyimpan WAHA config.",
+      });
+    }
+  };
+
+  const handleCheckWahaStatus = async () => {
+    setWahaBusy(true);
+    setWahaStatusText(null);
+    try {
+      const res = await fetch("/api/waha/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "STATUS",
+          baseUrl: waha.baseUrl,
+          apiKey: waha.apiKey,
+          sessionName: waha.sessionName,
+        }),
+      });
+      const data = (await res.json()) as {
+        status?: string;
+        me?: { id?: string; pushName?: string };
+        error?: string;
+      };
+      if (!res.ok) {
+        setWahaStatusText({
+          ok: false,
+          text: data.error || "Gagal mengecek status WAHA.",
+        });
+        return;
+      }
+      const meInfo = data.me?.pushName
+        ? ` (${data.me.pushName}${data.me.id ? ` • ${data.me.id}` : ""})`
+        : "";
+      setWahaStatusText({
+        ok: data.status === "WORKING",
+        text: `Status Session "${waha.sessionName}": ${data.status}${meInfo}`,
+      });
+    } catch (err) {
+      setWahaStatusText({
+        ok: false,
+        text: err instanceof Error ? err.message : "Gagal terhubung ke WAHA.",
+      });
+    } finally {
+      setWahaBusy(false);
+    }
+  };
+
+  const handleSendWahaTest = async () => {
+    setWahaBusy(true);
+    setWahaStatusText(null);
+    try {
+      const res = await fetch("/api/waha/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "SEND_TEST",
+          baseUrl: waha.baseUrl,
+          apiKey: waha.apiKey,
+          sessionName: waha.sessionName,
+          phoneNumber: wahaTestPhone,
+          message: wahaTestMessage,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok) {
+        setWahaStatusText({
+          ok: false,
+          text: data.error || "Gagal mengirim pesan uji coba.",
+        });
+        return;
+      }
+      setWahaStatusText({
+        ok: true,
+        text: `Pesan uji coba berhasil dikirim ke ${wahaTestPhone}.`,
+      });
+    } catch (err) {
+      setWahaStatusText({
+        ok: false,
+        text: err instanceof Error ? err.message : "Gagal mengirim pesan.",
+      });
+    } finally {
+      setWahaBusy(false);
+    }
+  };
+
   const roleChoices = [
     { id: PEMOHON_ROLE_ID, label: config.pemohonConfig.label },
     ...config.mengetahuiOptions.map((o) => ({ id: o.id, label: o.label })),
@@ -407,29 +535,36 @@ export default function AdminPage() {
   ];
 
   return (
-    <div className="min-h-dvh bg-[#faf8f5] pb-16">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#ebe3d9] bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+    <div className="min-h-dvh bg-[#fafafa] pb-16 text-zinc-950">
+      {/* Top Bar (Amanda OS Style) */}
+      <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#e6ddd2] bg-[#faf7f2] px-3 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-[#f2ece4]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Kembali
             </Link>
             <div className="flex items-center gap-2.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/amanda-logo.png"
                 alt="Logo Amanda 1999"
                 className="hidden h-7 w-auto shrink-0 object-contain sm:block"
               />
               <div>
-                <h1 className="text-sm font-bold text-stone-800 sm:text-base">
-                  Panel Admin Sistem
-                </h1>
-                <p className="text-[11px] text-stone-500">
+                <div className="flex items-center gap-1.5 text-xs sm:text-sm">
+                  <span className="font-semibold tracking-tight text-zinc-950">
+                    Amanda OS
+                  </span>
+                  <span className="font-mono text-zinc-300">/</span>
+                  <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-zinc-700">
+                    admin-panel
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-500">
                   Kelola akun user, peran Mengetahui, kop surat A4, &amp; divisi
                 </p>
               </div>
@@ -631,11 +766,10 @@ export default function AdminPage() {
                               @{u.username}
                             </span>
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                u.active
-                                  ? "bg-[#e7f3ec] text-[#2e6646]"
-                                  : "bg-stone-100 text-stone-500"
-                              }`}
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${u.active
+                                ? "bg-[#e7f3ec] text-[#2e6646]"
+                                : "bg-stone-100 text-stone-500"
+                                }`}
                             >
                               {u.active ? "Aktif" : "Nonaktif"}
                             </span>
@@ -1140,6 +1274,221 @@ export default function AdminPage() {
                   )}
                 </span>
               ))}
+            </div>
+          </section>
+
+          {/* 6. Manajemen WAHA Gateway */}
+          <section className="rounded-2xl border border-[#ebe3d9] bg-white p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col gap-2 border-b border-[#f2ece4] pb-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2">
+                <MessageCircle className="h-4 w-4 text-[#2e6646]" />
+                <div>
+                  <h2 className="text-sm font-bold text-stone-800">
+                    Manajemen WAHA Gateway (Notifikasi WhatsApp)
+                  </h2>
+                  <p className="text-[11px] text-stone-500">
+                    Hubungkan server WAHA agar notifikasi pengajuan &amp; tanda
+                    tangan terkirim otomatis ke WhatsApp user
+                  </p>
+                </div>
+              </div>
+
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#e6ddd2] bg-[#faf8f5] px-3 py-1.5 text-xs font-semibold text-stone-700">
+                <input
+                  type="checkbox"
+                  checked={waha.enabled}
+                  onChange={(e) => updateWahaField("enabled", e.target.checked)}
+                  className="h-4 w-4 accent-[#2e6646]"
+                />
+                <span>{waha.enabled ? "Aktif" : "Nonaktif"}</span>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-medium text-stone-700">
+                  URL Server WAHA
+                </label>
+                <input
+                  type="url"
+                  value={waha.baseUrl}
+                  onChange={(e) => updateWahaField("baseUrl", e.target.value)}
+                  placeholder="https://waha.domainanda.com"
+                  className="w-full rounded-xl border border-[#e6ddd2] bg-[#faf8f5] px-3 py-2 text-xs text-stone-800 outline-none focus:border-[#2e6646] focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-stone-700">
+                  Nama Session WAHA
+                </label>
+                <input
+                  type="text"
+                  value={waha.sessionName}
+                  onChange={(e) =>
+                    updateWahaField("sessionName", e.target.value)
+                  }
+                  placeholder="default"
+                  className="w-full rounded-xl border border-[#e6ddd2] bg-[#faf8f5] px-3 py-2 text-xs text-stone-800 outline-none focus:border-[#2e6646] focus:bg-white"
+                />
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="mb-1 block text-xs font-medium text-stone-700">
+                  WAHA API Key (X-Api-Key)
+                </label>
+                <input
+                  type="password"
+                  value={waha.apiKey}
+                  onChange={(e) => updateWahaField("apiKey", e.target.value)}
+                  placeholder="Kosongkan jika server WAHA tidak memakai API Key"
+                  className="w-full rounded-xl border border-[#e6ddd2] bg-[#faf8f5] px-3 py-2 text-xs text-stone-800 outline-none focus:border-[#2e6646] focus:bg-white"
+                />
+              </div>
+            </div>
+
+            {/* Event Toggles */}
+            <div className="rounded-xl border border-[#efe7dc] bg-[#faf8f5] p-3.5 space-y-2">
+              <p className="text-xs font-semibold text-stone-700">
+                Kirim Notifikasi WhatsApp Saat:
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs text-stone-700">
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={waha.notifyOnCreated}
+                    onChange={(e) =>
+                      updateWahaField("notifyOnCreated", e.target.checked)
+                    }
+                    className="h-3.5 w-3.5 accent-[#2e6646]"
+                  />
+                  Pengajuan baru dibuat
+                </label>
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={waha.notifyOnMengetahuiSigned}
+                    onChange={(e) =>
+                      updateWahaField(
+                        "notifyOnMengetahuiSigned",
+                        e.target.checked
+                      )
+                    }
+                    className="h-3.5 w-3.5 accent-[#2e6646]"
+                  />
+                  Giliran TTD berikutnya
+                </label>
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={waha.notifyOnApproved}
+                    onChange={(e) =>
+                      updateWahaField("notifyOnApproved", e.target.checked)
+                    }
+                    className="h-3.5 w-3.5 accent-[#2e6646]"
+                  />
+                  Disetujui Area Manager
+                </label>
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={waha.notifyOnRevision}
+                    onChange={(e) =>
+                      updateWahaField("notifyOnRevision", e.target.checked)
+                    }
+                    className="h-3.5 w-3.5 accent-[#2e6646]"
+                  />
+                  Diminta revisi
+                </label>
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={waha.notifyOnRejected}
+                    onChange={(e) =>
+                      updateWahaField("notifyOnRejected", e.target.checked)
+                    }
+                    className="h-3.5 w-3.5 accent-[#2e6646]"
+                  />
+                  Pengajuan ditolak
+                </label>
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={waha.notifyOnCancelled}
+                    onChange={(e) =>
+                      updateWahaField("notifyOnCancelled", e.target.checked)
+                    }
+                    className="h-3.5 w-3.5 accent-[#2e6646]"
+                  />
+                  Pengajuan dibatalkan
+                </label>
+              </div>
+            </div>
+
+            {/* Test Connection & Send Test Message */}
+            <div className="rounded-xl border border-dashed border-[#cfe3d6] bg-[#f5faf7] p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#2e6646]">
+                  Uji Koneksi &amp; Kirim Pesan Tes
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={wahaBusy}
+                    onClick={handleCheckWahaStatus}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#b7d9c4] bg-white px-3 py-1.5 text-xs font-semibold text-[#2e6646] hover:bg-[#e7f3ec] disabled:opacity-60"
+                  >
+                    <Wifi className="h-3.5 w-3.5" />
+                    Cek Status Session
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveWaha}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#2e6646] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#245238]"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    Simpan WAHA
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                <input
+                  type="tel"
+                  value={wahaTestPhone}
+                  onChange={(e) => setWahaTestPhone(e.target.value)}
+                  placeholder="No. WA tujuan tes (08xxx)"
+                  className="rounded-lg border border-[#d6e7dc] bg-white px-2.5 py-2 text-xs text-stone-800 outline-none focus:border-[#2e6646] sm:col-span-4"
+                />
+                <input
+                  type="text"
+                  value={wahaTestMessage}
+                  onChange={(e) => setWahaTestMessage(e.target.value)}
+                  placeholder="Isi pesan uji coba..."
+                  className="rounded-lg border border-[#d6e7dc] bg-white px-2.5 py-2 text-xs text-stone-800 outline-none focus:border-[#2e6646] sm:col-span-6"
+                />
+                <button
+                  type="button"
+                  disabled={wahaBusy}
+                  onClick={handleSendWahaTest}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2e6646] px-3 py-2 text-xs font-semibold text-white hover:bg-[#245238] disabled:opacity-60 sm:col-span-2"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  Kirim Tes
+                </button>
+              </div>
+
+              {wahaStatusText && (
+                <div
+                  className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+                    wahaStatusText.ok
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      : "border-rose-200 bg-rose-50 text-rose-700"
+                  }`}
+                >
+                  {wahaStatusText.text}
+                </div>
+              )}
             </div>
           </section>
 
