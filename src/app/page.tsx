@@ -335,11 +335,15 @@ export default function HomePage() {
 
         const [loadedConfig, loadedRequests] = await Promise.all([
           timeout(fetchAdminConfigRemote(), DEFAULT_ADMIN_CONFIG),
-          timeout(fetchRequestsRemote(INITIAL_REQUESTS), INITIAL_REQUESTS),
+          sessionRes.user
+            ? timeout(fetchRequestsRemote(INITIAL_REQUESTS), INITIAL_REQUESTS)
+            : Promise.resolve([]),
         ]);
         if (!active) return;
         setAdminConfig(loadedConfig);
-        setRequests(loadedRequests);
+        if (sessionRes.user) {
+          setRequests(loadedRequests);
+        }
       } finally {
         if (active) {
           setNowMs(Date.now());
