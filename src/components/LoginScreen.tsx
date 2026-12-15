@@ -51,6 +51,12 @@ export default function LoginScreen({
         return;
       }
       onLoginSuccess(res.user);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Terjadi kesalahan saat menghubungi server."
+      );
     } finally {
       setLoading(false);
     }
