@@ -29,20 +29,26 @@ import {
   AREA_MANAGER_ROLE_ID,
   DEFAULT_ADMIN_CONFIG,
   getRoleLabel,
-  loadAdminConfig,
   PEMOHON_ROLE_ID,
 } from "@/lib/adminConfig";
 import {
   ADMIN_ROLE_ID,
-  loadSessionUser,
   logoutSession,
   UserAccount,
 } from "@/lib/userAccounts";
 import {
-  loadSavedSignatures,
-  SavedSignaturesMap,
-  saveSignatureForRole,
-} from "@/lib/signatureStorage";
+  deleteRequestRemote,
+  fetchAdminConfigRemote,
+  fetchRequestsRemote,
+  fetchSessionUserRemote,
+  replaceAttachmentsRemote,
+  saveUserSignatureRemote,
+  signAreaManagerRemote,
+  signMengetahuiRemote,
+  updateRequestStatusRemote,
+  upsertRequestRemote,
+} from "@/lib/dataService";
+import { SavedSignaturesMap } from "@/lib/signatureStorage";
 import {
   AttachmentItem,
   ProcurementRequest,
@@ -297,22 +303,29 @@ export default function HomePage() {
 
   useEffect(() => {
     let active = true;
-    Promise.resolve().then(() => {
+    (async () => {
+      const [sessionRes, loadedConfig, loadedRequests] = await Promise.all([
+        fetchSessionUserRemote(),
+        fetchAdminConfigRemote(),
+        fetchRequestsRemote(INITIAL_REQUESTS),
+      ]);
       if (!active) return;
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          setRequests(JSON.parse(saved));
+      setAdminConfig(loadedConfig);
+      setRequests(loadedRequests);
+      if (sessionRes.user) {
+        setCurrentUser(sessionRes.user);
+        if (sessionRes.savedSignatureUrl) {
+          setSavedSignatures({
+            [sessionRes.user.id]: {
+              dataUrl: sessionRes.savedSignatureUrl,
+              updatedAt: new Date().toISOString(),
+            },
+          });
         }
-      } catch {
-        // ignore parse/storage errors
       }
-      setAdminConfig(loadAdminConfig());
-      setSavedSignatures(loadSavedSignatures());
-      setCurrentUser(loadSessionUser());
       setNowMs(Date.now());
       setHydrated(true);
-    });
+    })();
     const timer = setInterval(() => {
       setNowMs(Date.now());
     }, 60 * 1000);
@@ -336,6 +349,15 @@ export default function HomePage() {
         adminConfig={adminConfig}
         onLoginSuccess={(u) => {
           setCurrentUser(u);
+          if (u.savedSignatureUrl) {
+            setSavedSignatures((prev) => ({
+              ...prev,
+              [u.id]: {
+                dataUrl: u.savedSignatureUrl as string,
+                updatedAt: new Date().toISOString(),
+              },
+            }));
+          }
           setFilter("ALL");
           setReviewerFilter("ALL");
         }}
@@ -355,9 +377,20 @@ export default function HomePage() {
     setSelectedRequest(null);
   };
 
-  const handleSaveSignature = (userId: string, dataUrl: string | null) => {
-    const next = saveSignatureForRole(userId, dataUrl);
-    setSavedSignatures(next);
+  const handleSaveSignature = async (
+    userId: string,
+    dataUrl: string | null
+  ) => {
+    setSavedSignatures((prev) => {
+      const next = { ...prev };
+      if (dataUrl) {
+        next[userId] = { dataUrl, updatedAt: new Date().toISOString() };
+      } else {
+        delete next[userId];
+      }
+      return next;
+    });
+    await saveUserSignatureRemote(userId, dataUrl);
   };
 
   const persistRequests = (next: ProcurementRequest[]) => {
@@ -380,7 +413,7 @@ export default function HomePage() {
     }
   };
 
-  const handleCreate = (newReq: ProcurementRequest) => {
+  const handleCreate = async (newReq: ProcurementRequest) => {
     setRequests((prev) => {
       const exists = prev.some((r) => r.id === newReq.id);
       const next = exists
@@ -391,9 +424,10 @@ export default function HomePage() {
     });
     setShowForm(false);
     setEditingRequest(null);
+    await upsertRequestRemote(newReq);
   };
 
-  const handleRequestRevision = (
+  const handleRequestRevision = async (
     id: string,
     revisionBy: string,
     note: string
@@ -415,9 +449,14 @@ export default function HomePage() {
       return next;
     });
     setSelectedRequest(null);
+    await updateRequestStatusRemote(id, {
+      status: "REVISION",
+      revision_by: revisionBy,
+      revision_note: note,
+    });
   };
 
-  const handleSign = (
+  const handleSign = async (
     id: string,
     signerRole: UserRole,
     signerName: string,
@@ -459,9 +498,14 @@ export default function HomePage() {
       return next;
     });
     setSelectedRequest(null);
+    if (signerRole === AREA_MANAGER_ROLE_ID) {
+      await signAreaManagerRemote(id, record);
+    } else {
+      await signMengetahuiRemote(id, signerRole, record);
+    }
   };
 
-  const handleReject = (id: string, rejectedBy: string, reason: string) => {
+  const handleReject = async (id: string, rejectedBy: string, reason: string) => {
     const now = new Date().toISOString();
     setRequests((prev) => {
       const next = prev.map((req) =>
@@ -479,9 +523,14 @@ export default function HomePage() {
       return next;
     });
     setSelectedRequest(null);
+    await updateRequestStatusRemote(id, {
+      status: "REJECTED",
+      rejected_by: rejectedBy,
+      rejection_reason: reason,
+    });
   };
 
-  const handleMarkPurchased = (id: string) => {
+  const handleMarkPurchased = async (id: string) => {
     const now = new Date().toISOString();
     setRequests((prev) => {
       const next = prev.map((req) =>
@@ -493,9 +542,10 @@ export default function HomePage() {
       return next;
     });
     setSelectedRequest(null);
+    await updateRequestStatusRemote(id, { status: "PURCHASED" });
   };
 
-  const handleUpdateAttachments = (
+  const handleUpdateAttachments = async (
     id: string,
     attachments: AttachmentItem[]
   ) => {
@@ -510,9 +560,10 @@ export default function HomePage() {
     setSelectedRequest((prev) =>
       prev && prev.id === id ? { ...prev, attachments, updatedAt: now } : prev
     );
+    await replaceAttachmentsRemote(id, attachments);
   };
 
-  const handleCancelRequest = (
+  const handleCancelRequest = async (
     id: string,
     cancelledBy: string,
     reason: string
@@ -535,6 +586,12 @@ export default function HomePage() {
       return next;
     });
     setSelectedRequest(null);
+    await updateRequestStatusRemote(id, {
+      status: "CANCELLED",
+      cancelled_by: cancelledBy,
+      cancelled_reason: reason,
+      cancelled_at: now,
+    });
   };
 
   const handleDuplicateResubmit = (rejectedReq: ProcurementRequest) => {
@@ -555,13 +612,14 @@ export default function HomePage() {
     setShowForm(true);
   };
 
-  const handleDeleteRequest = (id: string) => {
+  const handleDeleteRequest = async (id: string) => {
     setRequests((prev) => {
       const next = prev.filter((r) => r.id !== id);
       persistRequests(next);
       return next;
     });
     setSelectedRequest(null);
+    await deleteRequestRemote(id);
   };
 
   // Scope requests by user account:

@@ -23,23 +23,24 @@ import {
   AREA_MANAGER_ROLE_ID,
   DEFAULT_ADMIN_CONFIG,
   getRoleLabel,
-  loadAdminConfig,
   MengetahuiOption,
   PEMOHON_ROLE_ID,
-  resetAdminConfig,
-  saveAdminConfig,
 } from "@/lib/adminConfig";
+import { ADMIN_ROLE_ID, UserAccount } from "@/lib/userAccounts";
 import {
-  ADMIN_ROLE_ID,
-  loadSessionUser,
-  loadUsers,
-  saveUsers,
-  UserAccount,
-} from "@/lib/userAccounts";
+  createUserRemote,
+  deleteRequestRemote,
+  deleteUserRemote,
+  fetchAdminConfigRemote,
+  fetchRequestsRemote,
+  fetchSessionUserRemote,
+  fetchUsersRemote,
+  resetAdminConfigRemote,
+  saveAdminConfigRemote,
+  updateUserRemote,
+} from "@/lib/dataService";
 import { ProcurementRequest } from "@/types/procurement";
 import { formatDateTime, formatRupiah } from "@/lib/format";
-
-const REQUESTS_STORAGE_KEY = "office_procurement_requests_v3";
 
 export default function AdminPage() {
   const [hydrated, setHydrated] = useState(false);
@@ -68,23 +69,22 @@ export default function AdminPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.resolve().then(() => {
+    (async () => {
+      const [sessionRes, loadedConfig, loadedUsers, loadedRequests] =
+        await Promise.all([
+          fetchSessionUserRemote(),
+          fetchAdminConfigRemote(),
+          fetchUsersRemote(),
+          fetchRequestsRemote([]),
+        ]);
       if (!active) return;
-      const loadedConfig = loadAdminConfig();
-      setSessionUser(loadSessionUser());
+      setSessionUser(sessionRes.user);
       setConfig(loadedConfig);
       setNewUserDivision(loadedConfig.divisions[0] ?? "Operasional");
-      setUsers(loadUsers());
-      try {
-        const raw = localStorage.getItem(REQUESTS_STORAGE_KEY);
-        if (raw) {
-          setRequests(JSON.parse(raw) as ProcurementRequest[]);
-        }
-      } catch {
-        // ignore
-      }
+      setUsers(loadedUsers);
+      setRequests(loadedRequests);
       setHydrated(true);
-    });
+    })();
     return () => {
       active = false;
     };
@@ -124,19 +124,25 @@ export default function AdminPage() {
     );
   }
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    saveAdminConfig(config);
-    showToast("Pengaturan admin berhasil disimpan dan langsung aktif.");
+    try {
+      await saveAdminConfigRemote(config);
+      showToast("Pengaturan admin berhasil disimpan ke database.");
+    } catch (err) {
+      setUserError(
+        err instanceof Error ? err.message : "Gagal menyimpan pengaturan."
+      );
+    }
   };
 
-  const handleReset = () => {
-    const fresh = resetAdminConfig();
+  const handleReset = async () => {
+    const fresh = await resetAdminConfigRemote();
     setConfig(fresh);
     showToast("Pengaturan dikembalikan ke standar awal.");
   };
 
-  const handleAddUser = () => {
+  const handleAddUser = async () => {
     setUserError(null);
     const name = newUserName.trim();
     const username = newUsername.trim().toLowerCase();
@@ -152,52 +158,51 @@ export default function AdminPage() {
       return;
     }
 
-    const created: UserAccount = {
-      id: `u-${crypto.randomUUID().slice(0, 8)}`,
-      name,
-      username,
-      password,
-      roleId: newUserRole,
-      division: newUserDivision,
-      active: true,
-      createdAt: new Date().toISOString(),
-    };
-
-    const next = [...users, created];
-    setUsers(next);
-    saveUsers(next);
-    setNewUserName("");
-    setNewUsername("");
-    setNewPassword("123");
-    showToast(`Akun "${name}" (@${username}) berhasil ditambahkan.`);
+    try {
+      const created = await createUserRemote({
+        name,
+        username,
+        password,
+        roleId: newUserRole,
+        division: newUserDivision,
+      });
+      setUsers((prev) => [...prev, created]);
+      setNewUserName("");
+      setNewUsername("");
+      setNewPassword("123");
+      showToast(`Akun "${name}" (@${username}) berhasil disimpan ke database.`);
+    } catch (err) {
+      setUserError(
+        err instanceof Error ? err.message : "Gagal membuat akun pengguna."
+      );
+    }
   };
 
-  const handleToggleUserActive = (id: string) => {
+  const handleToggleUserActive = async (id: string) => {
     if (sessionUser?.id === id) return;
-    const next = users.map((u) =>
-      u.id === id ? { ...u, active: !u.active } : u
+    const target = users.find((u) => u.id === id);
+    if (!target) return;
+    const nextActive = !target.active;
+    setUsers((prev) =>
+      prev.map((u) => (u.id === id ? { ...u, active: nextActive } : u))
     );
-    setUsers(next);
-    saveUsers(next);
+    await updateUserRemote(id, { active: nextActive });
   };
 
-  const handleUpdateUserRole = (id: string, roleId: string) => {
-    const next = users.map((u) => (u.id === id ? { ...u, roleId } : u));
-    setUsers(next);
-    saveUsers(next);
+  const handleUpdateUserRole = async (id: string, roleId: string) => {
+    setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, roleId } : u)));
+    await updateUserRemote(id, { roleId });
   };
 
-  const handleUpdateUserDivision = (id: string, division: string) => {
-    const next = users.map((u) => (u.id === id ? { ...u, division } : u));
-    setUsers(next);
-    saveUsers(next);
+  const handleUpdateUserDivision = async (id: string, division: string) => {
+    setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, division } : u)));
+    await updateUserRemote(id, { division });
   };
 
-  const handleDeleteUser = (id: string) => {
+  const handleDeleteUser = async (id: string) => {
     if (sessionUser?.id === id) return;
-    const next = users.filter((u) => u.id !== id);
-    setUsers(next);
-    saveUsers(next);
+    setUsers((prev) => prev.filter((u) => u.id !== id));
+    await deleteUserRemote(id);
     showToast("Akun pengguna dihapus.");
   };
 
@@ -281,15 +286,10 @@ export default function AdminPage() {
     reader.readAsDataURL(file);
   };
 
-  const handleDeleteRequest = (id: string) => {
-    const next = requests.filter((r) => r.id !== id);
-    setRequests(next);
-    try {
-      localStorage.setItem(REQUESTS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // ignore
-    }
-    showToast("Data pengajuan dihapus.");
+  const handleDeleteRequest = async (id: string) => {
+    setRequests((prev) => prev.filter((r) => r.id !== id));
+    await deleteRequestRemote(id);
+    showToast("Data pengajuan dihapus dari database.");
   };
 
   const roleChoices = [
@@ -515,7 +515,7 @@ export default function AdminPage() {
         </section>
 
         <form onSubmit={handleSave} className="space-y-6">
-          {/* 2. Pemohon & Area Manager (Tetap) */}
+          {/* 2. Pemohon & Area Manager */}
           <section className="rounded-2xl border border-[#ebe3d9] bg-white p-4 sm:p-5 space-y-4">
             <div className="flex items-center gap-2 border-b border-[#f2ece4] pb-3">
               <Users className="h-4 w-4 text-[#7c5843]" />
@@ -962,7 +962,7 @@ export default function AdminPage() {
 
           {requests.length === 0 ? (
             <p className="py-6 text-center text-xs text-stone-400">
-              Belum ada data pengajuan tersimpan di browser ini.
+              Belum ada data pengajuan tersimpan di database.
             </p>
           ) : (
             <div className="divide-y divide-[#f2ece4] rounded-xl border border-[#ebe3d9]">

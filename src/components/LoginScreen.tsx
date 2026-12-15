@@ -2,16 +2,18 @@
 
 import React, { useEffect, useState } from "react";
 import { FileText, LogIn, UserCheck } from "lucide-react";
+import { UserAccount } from "@/lib/userAccounts";
 import {
-  authenticateUser,
-  loadUsers,
-  UserAccount,
-} from "@/lib/userAccounts";
+  authenticateUserRemote,
+  fetchUsersRemote,
+} from "@/lib/dataService";
 import { AdminConfig, getRoleLabel } from "@/lib/adminConfig";
 
 interface LoginScreenProps {
   adminConfig: AdminConfig;
-  onLoginSuccess: (user: UserAccount) => void;
+  onLoginSuccess: (
+    user: UserAccount & { savedSignatureUrl?: string | null }
+  ) => void;
 }
 
 export default function LoginScreen({
@@ -21,29 +23,53 @@ export default function LoginScreen({
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [users, setUsers] = useState<UserAccount[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [users, setUsers] = useState<
+    (UserAccount & { savedSignatureUrl?: string | null })[]
+  >([]);
 
   useEffect(() => {
-    Promise.resolve().then(() => {
-      setUsers(loadUsers().filter((u) => u.active));
+    let active = true;
+    fetchUsersRemote().then((list) => {
+      if (active) {
+        setUsers(list.filter((u) => u.active));
+      }
     });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const res = authenticateUser(username, password);
-    if (res.error || !res.user) {
-      setError(res.error || "Login gagal.");
-      return;
+    setLoading(true);
+    try {
+      const res = await authenticateUserRemote(username, password);
+      if (res.error || !res.user) {
+        setError(res.error || "Login gagal.");
+        return;
+      }
+      onLoginSuccess(res.user);
+    } finally {
+      setLoading(false);
     }
-    onLoginSuccess(res.user);
   };
 
-  const handleQuickLogin = (u: UserAccount) => {
-    const res = authenticateUser(u.username, u.password);
-    if (res.user) {
-      onLoginSuccess(res.user);
+  const handleQuickLogin = async (
+    u: UserAccount & { savedSignatureUrl?: string | null }
+  ) => {
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await authenticateUserRemote(u.username, u.password);
+      if (res.user) {
+        onLoginSuccess(res.user);
+      } else if (res.error) {
+        setError(res.error);
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -103,38 +129,42 @@ export default function LoginScreen({
 
             <button
               type="submit"
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#7c5843] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#694836]"
+              disabled={loading}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#7c5843] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#694836] disabled:opacity-60"
             >
               <LogIn className="h-4 w-4" />
-              Masuk
+              {loading ? "Memeriksa..." : "Masuk"}
             </button>
           </form>
         </div>
 
         {/* Quick Demo Accounts */}
-        <div className="rounded-2xl border border-[#ebe3d9] bg-[#f6f1ea] p-4 space-y-2.5">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#5c483b]">
-            <UserCheck className="h-3.5 w-3.5" />
-            Akun Terdaftar (Ketuk untuk masuk cepat — password: 123)
+        {users.length > 0 && (
+          <div className="rounded-2xl border border-[#ebe3d9] bg-[#f6f1ea] p-4 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#5c483b]">
+              <UserCheck className="h-3.5 w-3.5" />
+              Akun Terdaftar (Ketuk untuk masuk cepat — password: 123)
+            </div>
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              {users.map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleQuickLogin(u)}
+                  className="flex flex-col rounded-xl border border-[#e6ddd2] bg-white px-3 py-2 text-left transition hover:border-[#7c5843]/50 hover:bg-[#faf8f5] disabled:opacity-60"
+                >
+                  <span className="truncate text-xs font-semibold text-stone-800">
+                    {u.name}
+                  </span>
+                  <span className="truncate text-[10px] text-stone-500">
+                    @{u.username} • {getRoleLabel(u.roleId, adminConfig)}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-            {users.map((u) => (
-              <button
-                key={u.id}
-                type="button"
-                onClick={() => handleQuickLogin(u)}
-                className="flex flex-col rounded-xl border border-[#e6ddd2] bg-white px-3 py-2 text-left transition hover:border-[#7c5843]/50 hover:bg-[#faf8f5]"
-              >
-                <span className="truncate text-xs font-semibold text-stone-800">
-                  {u.name}
-                </span>
-                <span className="truncate text-[10px] text-stone-500">
-                  @{u.username} • {getRoleLabel(u.roleId, adminConfig)}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );
