@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase, requireSessionUser } from "@/lib/supabaseServer";
 import { hashPassword } from "@/lib/security";
+import {
+  isValidWhatsappNumber,
+  normalizeWhatsappNumber,
+} from "@/lib/userAccounts";
 
 export async function PATCH(
   req: Request,
@@ -21,6 +25,7 @@ export async function PATCH(
     password: string;
     roleId: string;
     division: string;
+    whatsappNumber: string | null;
     active: boolean;
   }>;
 
@@ -50,6 +55,16 @@ export async function PATCH(
   }
   if (body.roleId !== undefined) dbPatch.role_id = body.roleId;
   if (body.division !== undefined) dbPatch.division = body.division;
+  if (body.whatsappNumber !== undefined) {
+    const rawWa = (body.whatsappNumber ?? "").trim();
+    if (rawWa && !isValidWhatsappNumber(rawWa)) {
+      return NextResponse.json(
+        { error: "Format nomor WhatsApp tidak valid (contoh: 081234567890)." },
+        { status: 400 }
+      );
+    }
+    dbPatch.whatsapp_number = rawWa ? normalizeWhatsappNumber(rawWa) : null;
+  }
   if (body.active !== undefined) dbPatch.active = body.active;
 
   if (Object.keys(dbPatch).length === 0) {

@@ -29,7 +29,7 @@ import {
   MengetahuiOption,
   PEMOHON_ROLE_ID,
 } from "@/lib/adminConfig";
-import { ADMIN_ROLE_ID, UserAccount } from "@/lib/userAccounts";
+import { ADMIN_ROLE_ID, normalizeWhatsappNumber, UserAccount } from "@/lib/userAccounts";
 import {
   createUserRemote,
   deleteRequestRemote,
@@ -60,6 +60,7 @@ export default function AdminPage() {
   const [newUserDivision, setNewUserDivision] = useState(
     DEFAULT_ADMIN_CONFIG.divisions[0]
   );
+  const [newWhatsapp, setNewWhatsapp] = useState("");
 
   // Edit & search user
   const [userSearch, setUserSearch] = useState("");
@@ -67,6 +68,7 @@ export default function AdminPage() {
   const [editUserName, setEditUserName] = useState("");
   const [editUsername, setEditUsername] = useState("");
   const [editPassword, setEditPassword] = useState("");
+  const [editWhatsapp, setEditWhatsapp] = useState("");
 
   // Other inputs
   const [newDivision, setNewDivision] = useState("");
@@ -181,11 +183,13 @@ export default function AdminPage() {
         password,
         roleId: newUserRole,
         division: newUserDivision,
+        whatsappNumber: newWhatsapp.trim() || null,
       });
       setUsers((prev) => [...prev, created]);
       setNewUserName("");
       setNewUsername("");
       setNewPassword("123");
+      setNewWhatsapp("");
       showToast(`Akun "${name}" (@${username}) berhasil disimpan ke database.`);
     } catch (err) {
       setUserError(
@@ -228,6 +232,7 @@ export default function AdminPage() {
     setEditUserName(u.name);
     setEditUsername(u.username);
     setEditPassword("");
+    setEditWhatsapp(u.whatsappNumber ?? "");
   };
 
   const handleCancelEditUser = () => {
@@ -235,6 +240,7 @@ export default function AdminPage() {
     setEditUserName("");
     setEditUsername("");
     setEditPassword("");
+    setEditWhatsapp("");
   };
 
   const handleSaveEditUser = async (id: string) => {
@@ -242,6 +248,7 @@ export default function AdminPage() {
     const name = editUserName.trim();
     const username = editUsername.trim().toLowerCase();
     const password = editPassword.trim();
+    const rawWa = editWhatsapp.trim();
 
     if (!name || !username) {
       setUserError("Nama lengkap dan username tidak boleh kosong.");
@@ -255,14 +262,21 @@ export default function AdminPage() {
       return;
     }
 
+    const normalizedWa = rawWa ? normalizeWhatsappNumber(rawWa) : null;
+
     try {
       await updateUserRemote(id, {
         name,
         username,
+        whatsappNumber: rawWa || null,
         ...(password ? { password } : {}),
       });
       setUsers((prev) =>
-        prev.map((u) => (u.id === id ? { ...u, name, username } : u))
+        prev.map((u) =>
+          u.id === id
+            ? { ...u, name, username, whatsappNumber: normalizedWa }
+            : u
+        )
       );
       handleCancelEditUser();
       showToast(
@@ -463,7 +477,7 @@ export default function AdminPage() {
             {userError && (
               <p className="text-xs font-medium text-rose-600">{userError}</p>
             )}
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-6">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-7">
               <input
                 type="text"
                 value={newUserName}
@@ -483,6 +497,13 @@ export default function AdminPage() {
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="Password"
+                className="rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-2 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+              />
+              <input
+                type="tel"
+                value={newWhatsapp}
+                onChange={(e) => setNewWhatsapp(e.target.value)}
+                placeholder="No. WA (08xxx)"
                 className="rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-2 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
               />
               <select
@@ -551,7 +572,7 @@ export default function AdminPage() {
                     className="flex flex-col gap-2.5 px-3.5 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
                   >
                     {isEditing ? (
-                      <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-4">
+                      <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-5">
                         <input
                           type="text"
                           value={editUserName}
@@ -564,6 +585,13 @@ export default function AdminPage() {
                           value={editUsername}
                           onChange={(e) => setEditUsername(e.target.value)}
                           placeholder="Username"
+                          className="rounded-lg border border-[#d6c7b8] bg-white px-2.5 py-1.5 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+                        />
+                        <input
+                          type="tel"
+                          value={editWhatsapp}
+                          onChange={(e) => setEditWhatsapp(e.target.value)}
+                          placeholder="No. WA (08xxx)"
                           className="rounded-lg border border-[#d6c7b8] bg-white px-2.5 py-1.5 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
                         />
                         <input
@@ -614,7 +642,14 @@ export default function AdminPage() {
                           </div>
                           <p className="text-[11px] text-stone-500">
                             Peran: {getRoleLabel(u.roleId, config)} • Divisi:{" "}
-                            {u.division}
+                            {u.division} • WA:{" "}
+                            {u.whatsappNumber ? (
+                              <span className="font-mono font-semibold text-[#2e6646]">
+                                {u.whatsappNumber}
+                              </span>
+                            ) : (
+                              <span className="text-amber-700">Belum diisi</span>
+                            )}
                           </p>
                         </div>
 

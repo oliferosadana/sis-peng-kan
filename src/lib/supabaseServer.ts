@@ -78,6 +78,7 @@ export interface AuthenticatedUser {
   username: string;
   roleId: string;
   division: string;
+  whatsappNumber: string | null;
   active: boolean;
   savedSignatureUrl: string | null;
   createdAt: string;
@@ -94,7 +95,7 @@ export async function requireSessionUser(
   const { data, error } = await supabase
     .from("app_users")
     .select(
-      "id, name, username, role_id, division, active, saved_signature_url, created_at"
+      "id, name, username, role_id, division, whatsapp_number, active, saved_signature_url, created_at"
     )
     .eq("id", payload.userId)
     .eq("active", true)
@@ -108,6 +109,7 @@ export async function requireSessionUser(
     username: data.username,
     roleId: data.role_id,
     division: data.division,
+    whatsappNumber: data.whatsapp_number ?? null,
     active: data.active,
     savedSignatureUrl: data.saved_signature_url ?? null,
     createdAt: data.created_at,

@@ -114,6 +114,7 @@ export async function createUserRemote(input: {
   password: string;
   roleId: string;
   division: string;
+  whatsappNumber?: string | null;
 }): Promise<UserAccount> {
   const data = await apiJson<{ user: UserAccount }>("/api/users", {
     method: "POST",
@@ -130,6 +131,7 @@ export async function updateUserRemote(
     password: string;
     roleId: string;
     division: string;
+    whatsappNumber: string | null;
     active: boolean;
   }>
 ): Promise<void> {
@@ -137,6 +139,16 @@ export async function updateUserRemote(
     method: "PATCH",
     body: JSON.stringify(patch),
   });
+}
+
+export async function saveUserWhatsappRemote(
+  whatsappNumber: string
+): Promise<string> {
+  const data = await apiJson<{ whatsappNumber: string }>("/api/users/whatsapp", {
+    method: "PUT",
+    body: JSON.stringify({ whatsappNumber }),
+  });
+  return data.whatsappNumber;
 }
 
 export async function deleteUserRemote(id: string): Promise<void> {

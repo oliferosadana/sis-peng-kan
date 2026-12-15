@@ -18,11 +18,13 @@ import {
   Ban,
   Archive,
   Bell,
+  MessageCircle,
 } from "lucide-react";
 import LoginScreen from "@/components/LoginScreen";
 import ProcurementForm from "@/components/ProcurementForm";
 import RequestDetailModal from "@/components/RequestDetailModal";
 import SavedSignatureModal from "@/components/SavedSignatureModal";
+import WhatsappModal from "@/components/WhatsappModal";
 import {
   AdminConfig,
   AREA_MANAGER_ROLE_ID,
@@ -294,6 +296,7 @@ export default function HomePage() {
   const [editingRequest, setEditingRequest] =
     useState<ProcurementRequest | null>(null);
   const [showSavedSigModal, setShowSavedSigModal] = useState(false);
+  const [showWhatsappModal, setShowWhatsappModal] = useState(false);
   const [savedSignatures, setSavedSignatures] = useState<SavedSignaturesMap>(
     {}
   );
@@ -320,6 +323,9 @@ export default function HomePage() {
 
         if (sessionRes.user) {
           setCurrentUser(sessionRes.user);
+          if (!sessionRes.user.whatsappNumber) {
+            setShowWhatsappModal(true);
+          }
           if (sessionRes.savedSignatureUrl) {
             setSavedSignatures({
               [sessionRes.user.id]: {
@@ -373,6 +379,9 @@ export default function HomePage() {
         adminConfig={adminConfig}
         onLoginSuccess={async (u) => {
           setCurrentUser(u);
+          if (!u.whatsappNumber) {
+            setShowWhatsappModal(true);
+          }
           if (u.savedSignatureUrl) {
             setSavedSignatures((prev) => ({
               ...prev,
@@ -746,6 +755,29 @@ export default function HomePage() {
                 </span>
               </div>
 
+              {/* WhatsApp Number Quick Button */}
+              <button
+                type="button"
+                onClick={() => setShowWhatsappModal(true)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
+                  currentUser.whatsappNumber
+                    ? "border-[#cfe3d6] bg-[#f3faf5] text-[#2e6646] hover:bg-[#e7f3ec]"
+                    : "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                }`}
+                title={
+                  currentUser.whatsappNumber
+                    ? `WhatsApp: ${currentUser.whatsappNumber} (klik untuk ubah)`
+                    : "Klik untuk mengisi nomor WhatsApp notifikasi"
+                }
+              >
+                <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">
+                  {currentUser.whatsappNumber
+                    ? currentUser.whatsappNumber
+                    : "Isi No. WA"}
+                </span>
+              </button>
+
               {/* Admin Panel Link (Admin only) */}
               {isAdmin && (
                 <Link
@@ -784,6 +816,34 @@ export default function HomePage() {
         </header>
 
         <main className="mx-auto max-w-5xl space-y-5 px-4 pt-5 sm:px-6 lg:px-8">
+          {/* Prompt to fill WhatsApp number for notifications */}
+          {!currentUser.whatsappNumber && (
+            <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-2.5 sm:items-center">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+                  <MessageCircle className="h-4 w-4" />
+                </div>
+                <div className="text-xs text-amber-900">
+                  <p className="font-bold">
+                    Nomor WhatsApp belum diisi
+                  </p>
+                  <p className="text-[11px] text-amber-800/90">
+                    Silakan lengkapi nomor WhatsApp aktif Anda agar dapat
+                    menerima notifikasi pengajuan &amp; persetujuan.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowWhatsappModal(true)}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#2e6646] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#245238]"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                Isi Nomor WhatsApp
+              </button>
+            </div>
+          )}
+
           {/* Role Hint & Personal Wet Signature */}
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
             <div className="flex items-center rounded-2xl border border-[#ebe3d9] bg-[#f6f1ea] px-4 py-3 text-xs leading-relaxed text-[#5c483b] md:col-span-7">
@@ -1180,6 +1240,19 @@ export default function HomePage() {
           currentSignatureUrl={userSavedSignature}
           onSave={handleSaveSignature}
           onClose={() => setShowSavedSigModal(false)}
+        />
+      )}
+
+      {showWhatsappModal && (
+        <WhatsappModal
+          currentNumber={currentUser.whatsappNumber}
+          onSaved={(normalizedNumber) => {
+            setCurrentUser((prev) =>
+              prev ? { ...prev, whatsappNumber: normalizedNumber } : prev
+            );
+            setShowWhatsappModal(false);
+          }}
+          onClose={() => setShowWhatsappModal(false)}
         />
       )}
 

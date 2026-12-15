@@ -12,8 +12,26 @@ export interface UserAccount {
   password: string;
   roleId: string; // PEMOHON | AREA_MANAGER | ADMIN | mengetahuiOption.id
   division: string;
+  whatsappNumber?: string | null;
   active: boolean;
   createdAt: string;
+}
+
+export function normalizeWhatsappNumber(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("0")) {
+    return `62${digits.slice(1)}`;
+  }
+  if (digits.startsWith("8")) {
+    return `62${digits}`;
+  }
+  return digits;
+}
+
+export function isValidWhatsappNumber(raw: string): boolean {
+  const normalized = normalizeWhatsappNumber(raw);
+  return /^62\d{8,13}$/.test(normalized) || /^\d{10,15}$/.test(normalized);
 }
 
 export const DEFAULT_USERS: UserAccount[] = [

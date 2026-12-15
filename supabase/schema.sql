@@ -36,6 +36,7 @@ create table if not exists public.app_users (
   password_hash text not null,
   role_id text not null, -- 'PEMOHON' | 'AREA_MANAGER' | 'ADMIN' | mengetahui_options.id
   division text not null,
+  whatsapp_number text,
   saved_signature_url text,
   active boolean not null default true,
   created_at timestamptz not null default now()

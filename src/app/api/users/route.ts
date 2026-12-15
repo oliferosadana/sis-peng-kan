@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase, requireSessionUser } from "@/lib/supabaseServer";
 import { hashPassword } from "@/lib/security";
+import {
+  isValidWhatsappNumber,
+  normalizeWhatsappNumber,
+} from "@/lib/userAccounts";
 
 export async function GET(req: Request) {
   const user = await requireSessionUser(req);
@@ -14,7 +18,9 @@ export async function GET(req: Request) {
   const supabase = getServerSupabase();
   const { data, error } = await supabase
     .from("app_users")
-    .select("id, name, username, role_id, division, active, created_at")
+    .select(
+      "id, name, username, role_id, division, whatsapp_number, active, created_at"
+    )
     .order("created_at", { ascending: true });
 
   if (error) {
@@ -28,6 +34,7 @@ export async function GET(req: Request) {
     password: "",
     roleId: row.role_id,
     division: row.division,
+    whatsappNumber: row.whatsapp_number ?? null,
     active: row.active,
     createdAt: row.created_at,
   }));
@@ -50,6 +57,7 @@ export async function POST(req: Request) {
     password?: string;
     roleId?: string;
     division?: string;
+    whatsappNumber?: string | null;
   };
 
   const name = (body.name ?? "").trim();
@@ -57,6 +65,7 @@ export async function POST(req: Request) {
   const password = body.password ?? "";
   const roleId = body.roleId ?? "PEMOHON";
   const division = body.division ?? "Operasional";
+  const rawWa = (body.whatsappNumber ?? "").trim();
 
   if (!name || !username || !password) {
     return NextResponse.json(
@@ -65,6 +74,14 @@ export async function POST(req: Request) {
     );
   }
 
+  if (rawWa && !isValidWhatsappNumber(rawWa)) {
+    return NextResponse.json(
+      { error: "Format nomor WhatsApp tidak valid (contoh: 081234567890)." },
+      { status: 400 }
+    );
+  }
+
+  const normalizedWa = rawWa ? normalizeWhatsappNumber(rawWa) : null;
   const passwordHash = await hashPassword(password);
   const supabase = getServerSupabase();
   const { data, error } = await supabase
@@ -75,9 +92,12 @@ export async function POST(req: Request) {
       password_hash: passwordHash,
       role_id: roleId,
       division,
+      whatsapp_number: normalizedWa,
       active: true,
     })
-    .select("id, name, username, role_id, division, active, created_at")
+    .select(
+      "id, name, username, role_id, division, whatsapp_number, active, created_at"
+    )
     .single();
 
   if (error || !data) {
@@ -95,6 +115,7 @@ export async function POST(req: Request) {
       password: "",
       roleId: data.role_id,
       division: data.division,
+      whatsappNumber: data.whatsapp_number ?? null,
       active: data.active,
       createdAt: data.created_at,
     },
