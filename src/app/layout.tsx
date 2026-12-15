@@ -5,6 +5,10 @@ export const metadata: Metadata = {
   title: "Pengadaan Kantor Digital",
   description:
     "Aplikasi pengajuan dan pengadaan kantor dengan tanda tangan digital",
+  icons: {
+    icon: "/images/amanda-logo.png",
+    apple: "/images/amanda-logo.png",
+  },
 };
 
 export const viewport: Viewport = {

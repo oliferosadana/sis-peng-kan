@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { FileText, LogIn, ShieldCheck } from "lucide-react";
+import { LogIn, ShieldCheck } from "lucide-react";
 import { UserAccount } from "@/lib/userAccounts";
 import { authenticateUserRemote } from "@/lib/dataService";
 import { AdminConfig } from "@/lib/adminConfig";
@@ -46,18 +46,18 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
       <div className="w-full max-w-md space-y-4">
         {/* Brand Card */}
         <div className="rounded-2xl border border-[#ebe3d9] bg-white p-6 shadow-xs sm:p-7">
-          <div className="mb-6 flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#efe5da] text-[#6d4c3a]">
-              <FileText className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold text-stone-800">
-                Pengadaan Kantor
-              </h1>
-              <p className="text-xs text-stone-500">
-                Masuk dengan akun masing-masing
-              </p>
-            </div>
+          <div className="mb-6 flex flex-col items-center border-b border-[#f2ece4] pb-5 text-center">
+            <img
+              src="/images/amanda-logo.png"
+              alt="Logo Amanda 1999"
+              className="mb-3 h-10 w-auto object-contain"
+            />
+            <h1 className="text-base font-bold text-stone-800">
+              Sistem Pengadaan Kantor
+            </h1>
+            <p className="mt-0.5 text-xs text-stone-500">
+              Masuk dengan akun masing-masing
+            </p>
           </div>
 
           {error && (

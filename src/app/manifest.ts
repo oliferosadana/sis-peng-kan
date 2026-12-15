@@ -9,5 +9,12 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     background_color: "#f8fafc",
     theme_color: "#2563eb",
+    icons: [
+      {
+        src: "/images/amanda-logo.png",
+        sizes: "any",
+        type: "image/png",
+      },
+    ],
   };
 }

@@ -10,7 +10,6 @@ import {
   Trash2,
   Upload,
   CheckCircle2,
-  Sliders,
   Users,
   FileText,
   Building2,
@@ -407,9 +406,11 @@ export default function AdminPage() {
               Kembali
             </Link>
             <div className="flex items-center gap-2.5">
-              <div className="hidden h-8 w-8 items-center justify-center rounded-xl bg-[#efe5da] text-[#6d4c3a] sm:flex">
-                <Sliders className="h-4 w-4" />
-              </div>
+              <img
+                src="/images/amanda-logo.png"
+                alt="Logo Amanda 1999"
+                className="hidden h-7 w-auto shrink-0 object-contain sm:block"
+              />
               <div>
                 <h1 className="text-sm font-bold text-stone-800 sm:text-base">
                   Panel Admin Sistem

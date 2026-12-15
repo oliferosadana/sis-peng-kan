@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Plus,
-  FileText,
   Clock,
   CheckCircle2,
   XCircle,
@@ -719,9 +718,12 @@ export default function HomePage() {
         <header className="sticky top-0 z-30 border-b border-[#ebe3d9] bg-white/90 backdrop-blur-md">
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#efe5da] text-[#6d4c3a]">
-                <FileText className="h-4.5 w-4.5" />
-              </div>
+              <img
+                src="/images/amanda-logo.png"
+                alt="Logo Amanda 1999"
+                className="h-7 w-auto shrink-0 object-contain sm:h-8"
+              />
+              <div className="hidden h-6 w-px bg-[#ebe3d9] sm:block" />
               <div>
                 <h1 className="text-sm font-bold leading-tight text-stone-800 sm:text-base">
                   Pengadaan Kantor
