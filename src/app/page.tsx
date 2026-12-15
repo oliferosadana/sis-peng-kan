@@ -304,27 +304,48 @@ export default function HomePage() {
   useEffect(() => {
     let active = true;
     (async () => {
-      const [sessionRes, loadedConfig, loadedRequests] = await Promise.all([
-        fetchSessionUserRemote(),
-        fetchAdminConfigRemote(),
-        fetchRequestsRemote(INITIAL_REQUESTS),
-      ]);
-      if (!active) return;
-      setAdminConfig(loadedConfig);
-      setRequests(loadedRequests);
-      if (sessionRes.user) {
-        setCurrentUser(sessionRes.user);
-        if (sessionRes.savedSignatureUrl) {
-          setSavedSignatures({
-            [sessionRes.user.id]: {
-              dataUrl: sessionRes.savedSignatureUrl,
-              updatedAt: new Date().toISOString(),
-            },
-          });
+      try {
+        const timeout = <T,>(promise: Promise<T>, fallback: T): Promise<T> =>
+          Promise.race([
+            promise.catch(() => fallback),
+            new Promise<T>((resolve) =>
+              setTimeout(() => resolve(fallback), 5000)
+            ),
+          ]);
+
+        const sessionRes = await timeout(fetchSessionUserRemote(), {
+          user: null,
+          savedSignatureUrl: null,
+        });
+        if (!active) return;
+
+        if (sessionRes.user) {
+          setCurrentUser(sessionRes.user);
+          if (sessionRes.savedSignatureUrl) {
+            setSavedSignatures({
+              [sessionRes.user.id]: {
+                dataUrl: sessionRes.savedSignatureUrl,
+                updatedAt: new Date().toISOString(),
+              },
+            });
+          }
+        }
+        setNowMs(Date.now());
+        setHydrated(true);
+
+        const [loadedConfig, loadedRequests] = await Promise.all([
+          timeout(fetchAdminConfigRemote(), DEFAULT_ADMIN_CONFIG),
+          timeout(fetchRequestsRemote(INITIAL_REQUESTS), INITIAL_REQUESTS),
+        ]);
+        if (!active) return;
+        setAdminConfig(loadedConfig);
+        setRequests(loadedRequests);
+      } finally {
+        if (active) {
+          setNowMs(Date.now());
+          setHydrated(true);
         }
       }
-      setNowMs(Date.now());
-      setHydrated(true);
     })();
     const timer = setInterval(() => {
       setNowMs(Date.now());

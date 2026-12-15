@@ -70,20 +70,26 @@ export default function AdminPage() {
   useEffect(() => {
     let active = true;
     (async () => {
-      const [sessionRes, loadedConfig, loadedUsers, loadedRequests] =
-        await Promise.all([
-          fetchSessionUserRemote(),
-          fetchAdminConfigRemote(),
-          fetchUsersRemote(),
-          fetchRequestsRemote([]),
-        ]);
-      if (!active) return;
-      setSessionUser(sessionRes.user);
-      setConfig(loadedConfig);
-      setNewUserDivision(loadedConfig.divisions[0] ?? "Operasional");
-      setUsers(loadedUsers);
-      setRequests(loadedRequests);
-      setHydrated(true);
+      try {
+        const [sessionRes, loadedConfig, loadedUsers, loadedRequests] =
+          await Promise.all([
+            fetchSessionUserRemote().catch(() => ({
+              user: null,
+              savedSignatureUrl: null,
+            })),
+            fetchAdminConfigRemote().catch(() => DEFAULT_ADMIN_CONFIG),
+            fetchUsersRemote().catch(() => []),
+            fetchRequestsRemote([]).catch(() => []),
+          ]);
+        if (!active) return;
+        setSessionUser(sessionRes.user);
+        setConfig(loadedConfig);
+        setNewUserDivision(loadedConfig.divisions[0] ?? "Operasional");
+        setUsers(loadedUsers);
+        setRequests(loadedRequests);
+      } finally {
+        if (active) setHydrated(true);
+      }
     })();
     return () => {
       active = false;
