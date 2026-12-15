@@ -393,14 +393,14 @@ export default function AdminPage() {
   ];
 
   return (
-    <div className="min-h-dvh bg-[#fafafa] pb-16 text-zinc-950">
-      {/* Top Bar (Amanda OS Style) */}
-      <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
+    <div className="min-h-dvh bg-[#F7F9FC] pb-16 text-[#12263A]">
+      {/* Top Bar (marketing-sistem.V.2 style) */}
+      <header className="sticky top-0 z-30 border-b border-[#E2EAF2] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E2EAF2] bg-[#F7F9FC] px-3.5 py-1.5 text-xs font-bold text-[#12263A] transition hover:bg-[#EAF4FE] hover:text-[#0B63B8]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Kembali
@@ -413,16 +413,10 @@ export default function AdminPage() {
                 className="hidden h-7 w-auto shrink-0 object-contain sm:block"
               />
               <div>
-                <div className="flex items-center gap-1.5 text-xs sm:text-sm">
-                  <span className="font-semibold tracking-tight text-zinc-950">
-                    Amanda OS
-                  </span>
-                  <span className="font-mono text-zinc-300">/</span>
-                  <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-zinc-700">
-                    admin-panel
-                  </span>
-                </div>
-                <p className="text-[11px] text-zinc-500">
+                <h1 className="text-sm font-extrabold tracking-tight text-[#12263A] sm:text-base">
+                  Panel Admin <span className="text-[#0E7FE8]">Sistem</span>
+                </h1>
+                <p className="text-[11px] font-medium text-[#5B7186]">
                   Kelola akun user, peran Mengetahui, kop surat A4, &amp; divisi
                 </p>
               </div>
