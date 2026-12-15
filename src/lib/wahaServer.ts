@@ -42,19 +42,28 @@ export async function checkWahaSessionStatus(
         headers: buildWahaHeaders(waha.apiKey || ""),
       }
     );
-    const data = (await res.json().catch(() => ({}))) as {
+    const rawText = await res.text().catch(() => "");
+    let data: {
       status?: string;
       me?: { id?: string; pushName?: string };
       message?: string;
       error?: string;
-    };
+    } = {};
+    try {
+      data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+    } catch {
+      // keep rawText fallback
+    }
     if (!res.ok) {
+      const detail =
+        data.message ||
+        data.error ||
+        (rawText ? rawText.slice(0, 220) : "");
       return {
         ok: false,
-        error:
-          data.message ||
-          data.error ||
-          `WAHA merespons status ${res.status}`,
+        error: detail
+          ? `WAHA (${res.status}): ${detail}`
+          : `WAHA merespons status ${res.status}`,
       };
     }
     return {
@@ -102,16 +111,22 @@ export async function sendWahaTextMessage(
       }),
     });
     if (!res.ok) {
-      const errBody = (await res.json().catch(() => ({}))) as {
-        message?: string;
-        error?: string;
-      };
+      const rawText = await res.text().catch(() => "");
+      let errBody: { message?: string; error?: string } = {};
+      try {
+        errBody = rawText ? (JSON.parse(rawText) as typeof errBody) : {};
+      } catch {
+        // keep rawText fallback
+      }
+      const detail =
+        errBody.message ||
+        errBody.error ||
+        (rawText ? rawText.slice(0, 220) : "");
       return {
         ok: false,
-        error:
-          errBody.message ||
-          errBody.error ||
-          `WAHA error ${res.status}`,
+        error: detail
+          ? `WAHA (${res.status}): ${detail}`
+          : `WAHA error ${res.status}`,
       };
     }
     return { ok: true };
