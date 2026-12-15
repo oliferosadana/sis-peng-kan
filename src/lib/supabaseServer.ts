@@ -12,23 +12,45 @@ function cleanVal(raw: string): string {
   return raw.trim().replace(/^["']|["']$/g, "");
 }
 
+function readJwtRole(token: string): string | null {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded)) as { role?: string };
+    return typeof payload.role === "string" ? payload.role : null;
+  } catch {
+    return null;
+  }
+}
+
 export function getServerSupabase(): SupabaseClient {
   const url = normalizeUrl(
     process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || ""
   );
-  const serviceKey = cleanVal(
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-      ""
-  );
+  const rawServiceKey = cleanVal(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
 
-  if (!url || !serviceKey) {
+  if (!url) {
     throw new Error(
-      "SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY belum dikonfigurasi di server."
+      "SUPABASE_URL / NEXT_PUBLIC_SUPABASE_URL belum dikonfigurasi di server."
     );
   }
 
-  return createClient(url, serviceKey, {
+  if (!rawServiceKey) {
+    throw new Error(
+      "SUPABASE_SERVICE_ROLE_KEY tidak terbaca di runtime server. Pastikan sudah ditambahkan di Settings -> Variables and secrets lalu Deploy ulang."
+    );
+  }
+
+  const jwtRole = readJwtRole(rawServiceKey);
+  if (jwtRole && jwtRole !== "service_role") {
+    throw new Error(
+      `SUPABASE_SERVICE_ROLE_KEY yang terpasang ber-role "${jwtRole}", bukan "service_role". Salin SERVICE_ROLE_KEY dari Supabase, bukan ANON_KEY.`
+    );
+  }
+
+  return createClient(url, rawServiceKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
