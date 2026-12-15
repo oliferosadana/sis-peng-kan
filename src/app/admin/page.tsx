@@ -393,30 +393,29 @@ export default function AdminPage() {
   ];
 
   return (
-    <div className="min-h-dvh bg-[#F7F9FC] pb-16 text-[#12263A]">
-      {/* Top Bar (marketing-sistem.V.2 style) */}
-      <header className="sticky top-0 z-30 border-b border-[#E2EAF2] bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
+    <div className="min-h-dvh bg-[#faf8f5] pb-16">
+      {/* Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-[#ebe3d9] bg-white/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E2EAF2] bg-[#F7F9FC] px-3.5 py-1.5 text-xs font-bold text-[#12263A] transition hover:bg-[#EAF4FE] hover:text-[#0B63B8]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#e6ddd2] bg-[#faf7f2] px-3 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-[#f2ece4]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Kembali
             </Link>
             <div className="flex items-center gap-2.5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/amanda-logo.png"
                 alt="Logo Amanda 1999"
                 className="hidden h-7 w-auto shrink-0 object-contain sm:block"
               />
               <div>
-                <h1 className="text-sm font-extrabold tracking-tight text-[#12263A] sm:text-base">
-                  Panel Admin <span className="text-[#0E7FE8]">Sistem</span>
+                <h1 className="text-sm font-bold text-stone-800 sm:text-base">
+                  Panel Admin Sistem
                 </h1>
-                <p className="text-[11px] font-medium text-[#5B7186]">
+                <p className="text-[11px] text-stone-500">
                   Kelola akun user, peran Mengetahui, kop surat A4, &amp; divisi
                 </p>
               </div>

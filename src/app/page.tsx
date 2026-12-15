@@ -712,24 +712,23 @@ export default function HomePage() {
   const userSavedSignature = savedSignatures[currentUser.id]?.dataUrl ?? null;
 
   return (
-    <div className="min-h-dvh bg-[#F7F9FC] pb-24 text-[#12263A] sm:pb-12">
+    <div className="min-h-dvh bg-[#faf8f5] pb-24 sm:pb-12">
       <div className="no-print">
-        {/* Top App Bar (marketing-sistem.V.2 style) */}
-        <header className="sticky top-0 z-30 border-b border-[#E2EAF2] bg-white/95 backdrop-blur-md transition-all">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
+        {/* Top App Bar */}
+        <header className="sticky top-0 z-30 border-b border-[#ebe3d9] bg-white/90 backdrop-blur-md">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
             <div className="flex items-center gap-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/amanda-logo.png"
                 alt="Logo Amanda 1999"
                 className="h-7 w-auto shrink-0 object-contain sm:h-8"
               />
-              <div className="hidden h-6 w-px bg-[#E2EAF2] sm:block" />
+              <div className="hidden h-6 w-px bg-[#ebe3d9] sm:block" />
               <div>
-                <h1 className="text-sm font-extrabold tracking-tight text-[#12263A] sm:text-base">
-                  Pengadaan <span className="text-[#0E7FE8]">Kantor</span>
+                <h1 className="text-sm font-bold leading-tight text-stone-800 sm:text-base">
+                  Pengadaan Kantor
                 </h1>
-                <p className="hidden text-[11px] font-medium text-[#5B7186] sm:block">
+                <p className="text-[11px] text-stone-500">
                   Pengajuan &amp; Tanda Tangan Digital
                 </p>
               </div>
@@ -737,12 +736,12 @@ export default function HomePage() {
 
             <div className="flex items-center gap-2">
               {/* Logged-in User Badge */}
-              <div className="flex items-center gap-1.5 rounded-full border border-[#E2EAF2] bg-[#F7F9FC] px-3 py-1.5">
-                <UserIcon className="h-3.5 w-3.5 shrink-0 text-[#0E7FE8]" />
-                <span className="max-w-[120px] truncate text-xs font-bold text-[#12263A] sm:max-w-none">
+              <div className="flex items-center gap-1.5 rounded-xl border border-[#e6ddd2] bg-[#faf7f2] px-2.5 py-1.5">
+                <UserIcon className="h-3.5 w-3.5 shrink-0 text-[#8a6550]" />
+                <span className="max-w-[120px] truncate text-xs font-semibold text-stone-700 sm:max-w-none">
                   {currentUser.name}
                 </span>
-                <span className="hidden rounded-full bg-[#EAF4FE] px-2 py-0.5 text-[10px] font-bold text-[#0B63B8] md:inline">
+                <span className="hidden rounded-md bg-[#efe5da] px-1.5 py-0.5 text-[10px] font-semibold text-[#6d4c3a] md:inline">
                   {activeRoleLabel}
                 </span>
               </div>
@@ -751,7 +750,7 @@ export default function HomePage() {
               {isAdmin && (
                 <Link
                   href="/admin"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#0E7FE8] px-3.5 py-1.5 text-xs font-bold text-white shadow-[0_4px_14px_rgba(14,127,232,0.3)] transition hover:bg-[#0B63B8]"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#7c5843] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#694836]"
                 >
                   <Sliders className="h-3.5 w-3.5" />
                   <span>Panel Admin</span>
@@ -763,7 +762,7 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => setShowForm(true)}
-                  className="hidden items-center gap-1.5 rounded-full bg-[#0E7FE8] px-4 py-1.5 text-xs font-bold text-white shadow-[0_4px_14px_rgba(14,127,232,0.3)] transition hover:bg-[#0B63B8] sm:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-xl bg-[#7c5843] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#694836] sm:inline-flex"
                 >
                   <Plus className="h-4 w-4" />
                   Buat Pengajuan
@@ -774,7 +773,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-1 rounded-full border border-[#E2EAF2] bg-white px-3 py-1.5 text-xs font-bold text-[#5B7186] transition hover:border-[#FECDCA] hover:bg-[#FEF3F2] hover:text-[#F04438]"
+                className="inline-flex items-center gap-1 rounded-xl border border-[#e6ddd2] bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-600 transition hover:bg-rose-50 hover:text-rose-700"
                 title="Keluar Akun"
               >
                 <LogOut className="h-3.5 w-3.5" />
@@ -784,16 +783,16 @@ export default function HomePage() {
           </div>
         </header>
 
-        <main className="mx-auto max-w-6xl space-y-5 px-4 pt-5 sm:px-6 lg:px-8">
+        <main className="mx-auto max-w-5xl space-y-5 px-4 pt-5 sm:px-6 lg:px-8">
           {/* Role Hint & Personal Wet Signature */}
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-            <div className="flex items-center rounded-[18px] border border-[#D6EBFE] bg-[#EAF4FE] px-4 py-3 text-xs font-medium leading-relaxed text-[#12263A] md:col-span-7">
+            <div className="flex items-center rounded-2xl border border-[#ebe3d9] bg-[#f6f1ea] px-4 py-3 text-xs leading-relaxed text-[#5c483b] md:col-span-7">
               {roleHintText}
             </div>
 
-            <div className="ecosystem-panel flex items-center justify-between gap-3 rounded-[18px] px-4 py-3 md:col-span-5">
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#efe2d5] bg-[#fbf6f0] px-4 py-3 md:col-span-5">
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E2EAF2] bg-[#F7F9FC] text-[#0E7FE8]">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#e7d8c8] bg-white text-[#8a6550]">
                   {userSavedSignature ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
@@ -802,14 +801,14 @@ export default function HomePage() {
                       className="max-h-full max-w-full object-contain p-0.5"
                     />
                   ) : (
-                    <Stamp className="h-4.5 w-4.5 text-[#0E7FE8]" />
+                    <Stamp className="h-4.5 w-4.5 text-[#9c7863]" />
                   )}
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-[#12263A]">
+                  <p className="truncate text-xs font-semibold text-stone-800">
                     TTD Basah • {currentUser.name}
                   </p>
-                  <p className="truncate text-[11px] text-[#5B7186]">
+                  <p className="truncate text-[11px] text-stone-500">
                     {userSavedSignature
                       ? "Tersimpan & siap dipakai"
                       : "Belum ada TTD tersimpan"}
@@ -819,7 +818,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={() => setShowSavedSigModal(true)}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#D6EBFE] bg-[#EAF4FE] px-3.5 py-1.5 text-xs font-bold text-[#0B63B8] transition hover:bg-[#D6EBFE]"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#decbb8] bg-white px-3 py-1.5 text-xs font-semibold text-[#6d4c3a] transition hover:bg-[#f5ede3]"
               >
                 <Upload className="h-3.5 w-3.5" />
                 {userSavedSignature ? "Atur" : "Upload"}
