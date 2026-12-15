@@ -124,7 +124,14 @@ export async function createUserRemote(input: {
 
 export async function updateUserRemote(
   id: string,
-  patch: Partial<{ roleId: string; division: string; active: boolean }>
+  patch: Partial<{
+    name: string;
+    username: string;
+    password: string;
+    roleId: string;
+    division: string;
+    active: boolean;
+  }>
 ): Promise<void> {
   await apiJson(`/api/users/${encodeURIComponent(id)}`, {
     method: "PATCH",

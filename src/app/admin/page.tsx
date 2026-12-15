@@ -17,6 +17,10 @@ import {
   Database,
   UserPlus,
   ShieldAlert,
+  Pencil,
+  Search,
+  Check,
+  X,
 } from "lucide-react";
 import {
   AdminConfig,
@@ -57,6 +61,13 @@ export default function AdminPage() {
   const [newUserDivision, setNewUserDivision] = useState(
     DEFAULT_ADMIN_CONFIG.divisions[0]
   );
+
+  // Edit & search user
+  const [userSearch, setUserSearch] = useState("");
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [editUserName, setEditUserName] = useState("");
+  const [editUsername, setEditUsername] = useState("");
+  const [editPassword, setEditPassword] = useState("");
 
   // Other inputs
   const [newDivision, setNewDivision] = useState("");
@@ -210,6 +221,61 @@ export default function AdminPage() {
     setUsers((prev) => prev.filter((u) => u.id !== id));
     await deleteUserRemote(id);
     showToast("Akun pengguna dihapus.");
+  };
+
+  const handleStartEditUser = (u: UserAccount) => {
+    setUserError(null);
+    setEditingUserId(u.id);
+    setEditUserName(u.name);
+    setEditUsername(u.username);
+    setEditPassword("");
+  };
+
+  const handleCancelEditUser = () => {
+    setEditingUserId(null);
+    setEditUserName("");
+    setEditUsername("");
+    setEditPassword("");
+  };
+
+  const handleSaveEditUser = async (id: string) => {
+    setUserError(null);
+    const name = editUserName.trim();
+    const username = editUsername.trim().toLowerCase();
+    const password = editPassword.trim();
+
+    if (!name || !username) {
+      setUserError("Nama lengkap dan username tidak boleh kosong.");
+      return;
+    }
+
+    if (
+      users.some((u) => u.id !== id && u.username.toLowerCase() === username)
+    ) {
+      setUserError(`Username "${username}" sudah digunakan.`);
+      return;
+    }
+
+    try {
+      await updateUserRemote(id, {
+        name,
+        username,
+        ...(password ? { password } : {}),
+      });
+      setUsers((prev) =>
+        prev.map((u) => (u.id === id ? { ...u, name, username } : u))
+      );
+      handleCancelEditUser();
+      showToast(
+        password
+          ? `Data & password "${name}" berhasil diperbarui.`
+          : `Data "${name}" berhasil diperbarui.`
+      );
+    } catch (err) {
+      setUserError(
+        err instanceof Error ? err.message : "Gagal memperbarui data pengguna."
+      );
+    }
   };
 
   const handleUpdateMengetahui = (
@@ -451,94 +517,173 @@ export default function AdminPage() {
             </div>
           </div>
 
+          {/* Search Users */}
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
+            <input
+              type="text"
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              placeholder="Cari user berdasarkan nama, username, atau divisi..."
+              className="w-full rounded-xl border border-[#e6ddd2] bg-[#faf8f5] py-2 pl-8 pr-3 text-xs text-stone-800 outline-none focus:border-[#7c5843] focus:bg-white"
+            />
+          </div>
+
           {/* Users List */}
           <div className="divide-y divide-[#f2ece4] rounded-xl border border-[#ebe3d9]">
-            {users.map((u) => {
-              const isSelf = sessionUser?.id === u.id;
-              return (
-                <div
-                  key={u.id}
-                  className="flex flex-col gap-2.5 px-3.5 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-stone-800">
-                        {u.name}
-                      </span>
-                      <span className="font-mono text-[11px] text-stone-400">
-                        @{u.username}
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                          u.active
-                            ? "bg-[#e7f3ec] text-[#2e6646]"
-                            : "bg-stone-100 text-stone-500"
-                        }`}
-                      >
-                        {u.active ? "Aktif" : "Nonaktif"}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-stone-500">
-                      Peran: {getRoleLabel(u.roleId, config)} • Divisi:{" "}
-                      {u.division}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      aria-label={`Peran ${u.name}`}
-                      value={u.roleId}
-                      disabled={isSelf}
-                      onChange={(e) =>
-                        handleUpdateUserRole(u.id, e.target.value)
-                      }
-                      className="rounded-lg border border-[#e6ddd2] bg-[#faf8f5] px-2 py-1 text-[11px] font-medium text-stone-700 disabled:opacity-50"
-                    >
-                      {roleChoices.map((rc) => (
-                        <option key={rc.id} value={rc.id}>
-                          {rc.label}
-                        </option>
-                      ))}
-                    </select>
-
-                    <select
-                      aria-label={`Divisi ${u.name}`}
-                      value={u.division}
-                      onChange={(e) =>
-                        handleUpdateUserDivision(u.id, e.target.value)
-                      }
-                      className="rounded-lg border border-[#e6ddd2] bg-[#faf8f5] px-2 py-1 text-[11px] font-medium text-stone-700"
-                    >
-                      {config.divisions.map((div) => (
-                        <option key={div} value={div}>
-                          {div}
-                        </option>
-                      ))}
-                    </select>
-
-                    {!isSelf && (
+            {users
+              .filter((u) => {
+                const q = userSearch.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  u.name.toLowerCase().includes(q) ||
+                  u.username.toLowerCase().includes(q) ||
+                  u.division.toLowerCase().includes(q)
+                );
+              })
+              .map((u) => {
+                const isSelf = sessionUser?.id === u.id;
+                const isEditing = editingUserId === u.id;
+                return (
+                  <div
+                    key={u.id}
+                    className="flex flex-col gap-2.5 px-3.5 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    {isEditing ? (
+                      <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-4">
+                        <input
+                          type="text"
+                          value={editUserName}
+                          onChange={(e) => setEditUserName(e.target.value)}
+                          placeholder="Nama Lengkap"
+                          className="rounded-lg border border-[#d6c7b8] bg-white px-2.5 py-1.5 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+                        />
+                        <input
+                          type="text"
+                          value={editUsername}
+                          onChange={(e) => setEditUsername(e.target.value)}
+                          placeholder="Username"
+                          className="rounded-lg border border-[#d6c7b8] bg-white px-2.5 py-1.5 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+                        />
+                        <input
+                          type="text"
+                          value={editPassword}
+                          onChange={(e) => setEditPassword(e.target.value)}
+                          placeholder="Password baru (opsional)"
+                          className="rounded-lg border border-[#d6c7b8] bg-white px-2.5 py-1.5 text-xs text-stone-800 outline-none focus:border-[#7c5843]"
+                        />
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleSaveEditUser(u.id)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#7c5843] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#694836]"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            Simpan
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleCancelEditUser}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-stone-600 hover:bg-stone-50"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            Batal
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
                       <>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleUserActive(u.id)}
-                          className="rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-50"
-                        >
-                          {u.active ? "Nonaktifkan" : "Aktifkan"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteUser(u.id)}
-                          className="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100"
-                          title="Hapus User"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-stone-800">
+                              {u.name}
+                            </span>
+                            <span className="font-mono text-[11px] text-stone-400">
+                              @{u.username}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                u.active
+                                  ? "bg-[#e7f3ec] text-[#2e6646]"
+                                  : "bg-stone-100 text-stone-500"
+                              }`}
+                            >
+                              {u.active ? "Aktif" : "Nonaktif"}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-stone-500">
+                            Peran: {getRoleLabel(u.roleId, config)} • Divisi:{" "}
+                            {u.division}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            aria-label={`Peran ${u.name}`}
+                            value={u.roleId}
+                            disabled={isSelf}
+                            onChange={(e) =>
+                              handleUpdateUserRole(u.id, e.target.value)
+                            }
+                            className="rounded-lg border border-[#e6ddd2] bg-[#faf8f5] px-2 py-1 text-[11px] font-medium text-stone-700 disabled:opacity-50"
+                          >
+                            {roleChoices.map((rc) => (
+                              <option key={rc.id} value={rc.id}>
+                                {rc.label}
+                              </option>
+                            ))}
+                          </select>
+
+                          <select
+                            aria-label={`Divisi ${u.name}`}
+                            value={u.division}
+                            onChange={(e) =>
+                              handleUpdateUserDivision(u.id, e.target.value)
+                            }
+                            className="rounded-lg border border-[#e6ddd2] bg-[#faf8f5] px-2 py-1 text-[11px] font-medium text-stone-700"
+                          >
+                            {config.divisions.map((div) => (
+                              <option key={div} value={div}>
+                                {div}
+                              </option>
+                            ))}
+                          </select>
+
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditUser(u)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-50"
+                            title="Edit Nama, Username, atau Reset Password"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            Edit
+                          </button>
+
+                          {!isSelf && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleUserActive(u.id)}
+                                className="rounded-lg border border-[#e6ddd2] bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-50"
+                              >
+                                {u.active ? "Nonaktifkan" : "Aktifkan"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteUser(u.id)}
+                                className="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100"
+                                title="Hapus User"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </>
                     )}
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
           </div>
         </section>
 

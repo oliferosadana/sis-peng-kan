@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase, requireSessionUser } from "@/lib/supabaseServer";
+import { hashPassword } from "@/lib/security";
 
 export async function PATCH(
   req: Request,
@@ -15,21 +16,54 @@ export async function PATCH(
 
   const { id } = await context.params;
   const body = (await req.json()) as Partial<{
+    name: string;
+    username: string;
+    password: string;
     roleId: string;
     division: string;
     active: boolean;
   }>;
 
   const dbPatch: Record<string, unknown> = {};
+  if (body.name !== undefined) {
+    const trimmedName = body.name.trim();
+    if (!trimmedName) {
+      return NextResponse.json(
+        { error: "Nama lengkap tidak boleh kosong." },
+        { status: 400 }
+      );
+    }
+    dbPatch.name = trimmedName;
+  }
+  if (body.username !== undefined) {
+    const trimmedUsername = body.username.trim().toLowerCase();
+    if (!trimmedUsername) {
+      return NextResponse.json(
+        { error: "Username tidak boleh kosong." },
+        { status: 400 }
+      );
+    }
+    dbPatch.username = trimmedUsername;
+  }
+  if (body.password !== undefined && body.password.trim() !== "") {
+    dbPatch.password_hash = await hashPassword(body.password.trim());
+  }
   if (body.roleId !== undefined) dbPatch.role_id = body.roleId;
   if (body.division !== undefined) dbPatch.division = body.division;
   if (body.active !== undefined) dbPatch.active = body.active;
+
+  if (Object.keys(dbPatch).length === 0) {
+    return NextResponse.json({ ok: true });
+  }
 
   const supabase = getServerSupabase();
   const { error } = await supabase.from("app_users").update(dbPatch).eq("id", id);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const msg = error.message.toLowerCase().includes("unique")
+      ? "Username sudah digunakan oleh user lain."
+      : error.message;
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
   return NextResponse.json({ ok: true });
 }
