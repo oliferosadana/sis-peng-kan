@@ -261,22 +261,44 @@ export default function AdminPage() {
     }));
   };
 
-  const handleAddDivision = () => {
+  const handleAddDivision = async () => {
     const trimmed = newDivision.trim();
     if (!trimmed || config.divisions.includes(trimmed)) return;
-    setConfig((prev) => ({
-      ...prev,
-      divisions: [...prev.divisions, trimmed],
-    }));
+    const prevConfig = config;
+    const nextConfig: AdminConfig = {
+      ...config,
+      divisions: [...config.divisions, trimmed],
+    };
+    setConfig(nextConfig);
     setNewDivision("");
+    try {
+      await saveAdminConfigRemote(nextConfig);
+      showToast(`Divisi "${trimmed}" berhasil disimpan ke database.`);
+    } catch (err) {
+      setConfig(prevConfig);
+      setUserError(
+        err instanceof Error ? err.message : "Gagal menyimpan divisi ke database."
+      );
+    }
   };
 
-  const handleRemoveDivision = (div: string) => {
+  const handleRemoveDivision = async (div: string) => {
     if (config.divisions.length <= 1) return;
-    setConfig((prev) => ({
-      ...prev,
-      divisions: prev.divisions.filter((d) => d !== div),
-    }));
+    const prevConfig = config;
+    const nextConfig: AdminConfig = {
+      ...config,
+      divisions: config.divisions.filter((d) => d !== div),
+    };
+    setConfig(nextConfig);
+    try {
+      await saveAdminConfigRemote(nextConfig);
+      showToast(`Divisi "${div}" dihapus dari database.`);
+    } catch (err) {
+      setConfig(prevConfig);
+      setUserError(
+        err instanceof Error ? err.message : "Gagal menghapus divisi dari database."
+      );
+    }
   };
 
   const handleLetterheadUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
