@@ -1,8 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  cacheComponents: true,
-  partialPrefetching: true,
   compress: true,
   poweredByHeader: false,
   allowedDevOrigins: ["*.trycloudflare.com", "*.cfargotunnel.com"],
