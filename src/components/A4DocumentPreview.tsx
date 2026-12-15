@@ -250,6 +250,162 @@ function LetterSignatureSlot({
   );
 }
 
+interface LetterPageSlice {
+  startIdx: number;
+  items: (ProcurementRequest["items"][number] | null)[];
+  isFirst: boolean;
+  isLast: boolean;
+}
+
+const LETTER_USABLE_HEIGHT_PX = 820;
+
+function estimateItemRowHeight(
+  item: ProcurementRequest["items"][number] | null,
+  showPurpose: boolean
+): number {
+  if (!item) return 30;
+  const charsPerLine = showPurpose ? 26 : 44;
+  const lines = Math.max(1, Math.ceil((item.name?.length ?? 0) / charsPerLine));
+  return lines * 16 + 14;
+}
+
+function paginateLetterPages(request: ProcurementRequest): LetterPageSlice[] {
+  const showPurpose = request.showPurposeInTable !== false;
+  const minRows = Math.max(3, request.items.length);
+  const displayRows: (ProcurementRequest["items"][number] | null)[] =
+    Array.from({ length: minRows }, (_, idx) => request.items[idx] ?? null);
+
+  const introText =
+    request.introParagraph ||
+    `Sehubungan dengan ${request.title}, kami mengajukan dana sebesar Rp 000.000.000 untuk ${request.purpose}.`;
+  const introLines = Math.max(2, Math.ceil(introText.length / 80));
+  const firstPageHeaderHeight = 220 + introLines * 18 + 44;
+  const continuationHeaderHeight = 24 + 44;
+
+  const closingText =
+    request.closingParagraph ||
+    `Demikian pengajuan dana ini kami sampaikan. Kami mohon persetujuan Bapak agar ${request.title} dapat diproses. Atas perhatian dan persetujuannya, kami mengucapkan terima kasih.`;
+  const closingLines = Math.max(2, Math.ceil(closingText.length / 82));
+
+  const totalSigners = 2 + (request.mengetahuiSlots?.length ?? 0);
+  const signatureCols = totalSigners >= 5 ? 3 : 2;
+  const signatureRows = Math.ceil(totalSigners / signatureCols);
+  const statusBannerHeight =
+    (request.status === "REJECTED" && request.rejectionReason) ||
+    request.status === "CANCELLED"
+      ? 48
+      : 0;
+
+  const lastPageFooterHeight =
+    34 + statusBannerHeight + 20 + closingLines * 18 + signatureRows * 116 + 24;
+
+  const rowHeights = displayRows.map((row) =>
+    estimateItemRowHeight(row, showPurpose)
+  );
+  const totalItemsHeight = rowHeights.reduce((sum, h) => sum + h, 0);
+
+  if (
+    firstPageHeaderHeight + totalItemsHeight + lastPageFooterHeight <=
+    LETTER_USABLE_HEIGHT_PX
+  ) {
+    return [
+      {
+        startIdx: 0,
+        items: displayRows,
+        isFirst: true,
+        isLast: true,
+      },
+    ];
+  }
+
+  // Multi-page: pack items page by page
+  const rawPages: {
+    startIdx: number;
+    items: (ProcurementRequest["items"][number] | null)[];
+    heights: number[];
+  }[] = [];
+
+  let cursor = 0;
+  while (cursor < displayRows.length) {
+    const isFirst = rawPages.length === 0;
+    const headerH = isFirst ? firstPageHeaderHeight : continuationHeaderHeight;
+    const budget = Math.max(80, LETTER_USABLE_HEIGHT_PX - headerH);
+
+    const pageItems: (ProcurementRequest["items"][number] | null)[] = [];
+    const pageHeights: number[] = [];
+    let used = 0;
+
+    while (cursor < displayRows.length) {
+      const h = rowHeights[cursor];
+      if (pageItems.length > 0 && used + h > budget) break;
+      pageItems.push(displayRows[cursor]);
+      pageHeights.push(h);
+      used += h;
+      cursor++;
+    }
+
+    rawPages.push({
+      startIdx: cursor - pageItems.length,
+      items: pageItems,
+      heights: pageHeights,
+    });
+  }
+
+  // Ensure last page has enough room for TOTAL + closing + signatures
+  const last = rawPages[rawPages.length - 1];
+  const lastHeaderH =
+    rawPages.length === 1 ? firstPageHeaderHeight : continuationHeaderHeight;
+  const lastItemsH = last.heights.reduce((s, h) => s + h, 0);
+
+  if (
+    lastHeaderH + lastItemsH + lastPageFooterHeight >
+    LETTER_USABLE_HEIGHT_PX
+  ) {
+    const movedItems: (ProcurementRequest["items"][number] | null)[] = [];
+    let currentItemsH = lastItemsH;
+
+    // Move trailing rows to a new final page so footer fits cleanly
+    while (
+      last.items.length > 1 &&
+      lastHeaderH + currentItemsH + lastPageFooterHeight >
+        LETTER_USABLE_HEIGHT_PX
+    ) {
+      const poppedItem = last.items.pop()!;
+      const poppedH = last.heights.pop()!;
+      movedItems.unshift(poppedItem);
+      currentItemsH -= poppedH;
+    }
+
+    // If even 1 row + footer exceeds page 1, move at least 1 row to page 2
+    if (movedItems.length === 0 && last.items.length > 1) {
+      movedItems.unshift(last.items.pop()!);
+      last.heights.pop();
+    }
+
+    if (movedItems.length > 0) {
+      rawPages.push({
+        startIdx: last.startIdx + last.items.length,
+        items: movedItems,
+        heights: [],
+      });
+    } else {
+      // Single item/empty table couldn't fit with footer; put footer on a dedicated final page
+      rawPages.push({
+        startIdx: displayRows.length,
+        items: [],
+        heights: [],
+      });
+    }
+  }
+
+  return rawPages.map((p, idx) => ({
+    startIdx: p.startIdx,
+    items: p.items,
+    isFirst: idx === 0,
+    isLast: idx === rawPages.length - 1,
+  }));
+}
+
 export function A4Sheet({
   request,
   draftSignature,
@@ -286,223 +442,273 @@ export function A4Sheet({
   const totalSigners = 2 + mengetahuiSlots.length;
   const signatureGridCols = totalSigners >= 5 ? "grid-cols-3" : "grid-cols-2";
 
-  // Pad table to at least 3 rows to match the formal PDF template
-  const minRows = Math.max(3, request.items.length);
-  const displayRows = Array.from({ length: minRows }, (_, idx) => {
-    return request.items[idx] ?? null;
-  });
   const showPurposeColumn = request.showPurposeInTable !== false;
+  const letterPages = paginateLetterPages(request);
 
   return (
-    <div
-      className="a4-print-sheet relative h-[297mm] w-[210mm] origin-top-left overflow-hidden bg-white shadow-2xl"
-      style={{ fontFamily: '"Times New Roman", Times, Georgia, serif' }}
-    >
-      {/* Full-bleed A4 Letterhead Background */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={adminConfig.letterheadDataUrl || "/images/kop-surat-a4.jpg"}
-        alt="Kop Surat"
-        className="pointer-events-none absolute inset-0 h-full w-full object-fill select-none"
-      />
+    <>
+      {letterPages.map((slice, pageIdx) => (
+        <div
+          key={`letter-page-${pageIdx}`}
+          className="a4-print-sheet relative h-[297mm] w-[210mm] origin-top-left overflow-hidden bg-white shadow-2xl"
+          style={{ fontFamily: '"Times New Roman", Times, Georgia, serif' }}
+        >
+          {/* Full-bleed A4 Letterhead Background */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={adminConfig.letterheadDataUrl || "/images/kop-surat-a4.jpg"}
+            alt="Kop Surat"
+            className="pointer-events-none absolute inset-0 h-full w-full object-fill select-none"
+          />
 
-      {/* Document Content Area */}
-      <div className="relative z-10 flex h-full flex-col justify-between px-[16mm] pt-[50mm] pb-[22mm] text-[11.5px] leading-relaxed text-slate-900">
-        <div className="space-y-4">
-          {/* Date (Top Right) & Letter Header */}
-          <div className="space-y-0.5 font-bold">
-            <p className="text-right">
-              {request.city || "Balikpapan"},{" "}
-              {formatLongDate(request.letterDate || request.createdAt)}
-            </p>
-            <div className="mt-1 grid grid-cols-[68px_10px_1fr]">
-              <span>No</span>
-              <span>:</span>
-              <span>{request.requestNumber}</span>
-            </div>
-            <div className="grid grid-cols-[68px_10px_1fr]">
-              <span>Perihal</span>
-              <span>:</span>
-              <span>{request.title}</span>
-            </div>
-            <div className="grid grid-cols-[68px_10px_1fr]">
-              <span>Lampiran</span>
-              <span>:</span>
-              <span>
-                {attachmentPageCount > 0
-                  ? `${attachmentPageCount} lembar`
-                  : "-"}
-              </span>
-            </div>
-          </div>
+          {/* Document Content Area */}
+          <div className="relative z-10 flex h-full flex-col justify-between px-[16mm] pt-[50mm] pb-[22mm] text-[11.5px] leading-relaxed text-slate-900">
+            <div className="space-y-4">
+              {slice.isFirst ? (
+                <>
+                  {/* Date (Top Right) & Letter Header */}
+                  <div className="space-y-0.5 font-bold">
+                    <p className="text-right">
+                      {request.city || "Balikpapan"},{" "}
+                      {formatLongDate(request.letterDate || request.createdAt)}
+                    </p>
+                    <div className="mt-1 grid grid-cols-[68px_10px_1fr]">
+                      <span>No</span>
+                      <span>:</span>
+                      <span>{request.requestNumber}</span>
+                    </div>
+                    <div className="grid grid-cols-[68px_10px_1fr]">
+                      <span>Perihal</span>
+                      <span>:</span>
+                      <span>{request.title}</span>
+                    </div>
+                    <div className="grid grid-cols-[68px_10px_1fr]">
+                      <span>Lampiran</span>
+                      <span>:</span>
+                      <span>
+                        {attachmentPageCount > 0
+                          ? `${attachmentPageCount} lembar`
+                          : "-"}
+                      </span>
+                    </div>
+                  </div>
 
-          {/* Recipient */}
-          <div className="pt-1 leading-snug">
-            <p className="font-bold">Kepada Yth,</p>
-            <p className="font-bold italic">
-              {request.recipientName ||
-                `Bapak ${areaMgr.record?.signerName || "Eko Agung Suprobo"}`}
-            </p>
-            <p>{request.recipientTitle || "Area Manager Kalimantan (A6)"}</p>
-            <p className="font-bold">Di tempat,</p>
-          </div>
+                  {/* Recipient */}
+                  <div className="pt-1 leading-snug">
+                    <p className="font-bold">Kepada Yth,</p>
+                    <p className="font-bold italic">
+                      {request.recipientName ||
+                        `Bapak ${areaMgr.record?.signerName || "Eko Agung Suprobo"}`}
+                    </p>
+                    <p>
+                      {request.recipientTitle || "Area Manager Kalimantan (A6)"}
+                    </p>
+                    <p className="font-bold">Di tempat,</p>
+                  </div>
 
-          {/* Opening */}
-          <div className="space-y-2 pt-1">
-            <p className="font-bold">
-              {request.openingGreeting || "Dengan Hormat,"}
-            </p>
-            {request.introParagraph ? (
-              <p className="whitespace-pre-line indent-8 text-justify">
-                {request.introParagraph}
-              </p>
+                  {/* Opening */}
+                  <div className="space-y-2 pt-1">
+                    <p className="font-bold">
+                      {request.openingGreeting || "Dengan Hormat,"}
+                    </p>
+                    {request.introParagraph ? (
+                      <p className="whitespace-pre-line indent-8 text-justify">
+                        {request.introParagraph}
+                      </p>
+                    ) : (
+                      <p className="indent-8 text-justify">
+                        Sehubungan dengan{" "}
+                        <span className="font-bold">{request.title}</span>, kami
+                        mengajukan dana sebesar{" "}
+                        <span className="font-bold">
+                          {formatRupiah(request.totalAmount)}
+                        </span>{" "}
+                        untuk {request.purpose}.
+                      </p>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="flex items-center justify-between border-b border-slate-300 pb-1 text-[10px] font-semibold text-slate-600">
+                  <span>
+                    Lanjutan Pengajuan — No: {request.requestNumber} (
+                    {request.title})
+                  </span>
+                  <span>
+                    Halaman {pageIdx + 1} dari {letterPages.length}
+                  </span>
+                </div>
+              )}
+
+              {/* 5 or 6-Column Formal Table */}
+              {(slice.items.length > 0 || slice.isLast) && (
+                <table className="w-full border-collapse bg-white/80 text-[11px]">
+                  <thead>
+                    <tr className="font-bold text-slate-900">
+                      <th className="w-8 border border-slate-800 px-1.5 py-2 text-center">
+                        NO
+                      </th>
+                      <th className="border border-slate-800 px-2 py-2 text-center">
+                        Deskripsi
+                      </th>
+                      <th className="w-16 border border-slate-800 px-1.5 py-2 text-center">
+                        QTY
+                      </th>
+                      <th className="w-24 border border-slate-800 px-1.5 py-2 text-center">
+                        HARGA
+                      </th>
+                      <th className="w-24 border border-slate-800 px-1.5 py-2 text-center">
+                        TOTAL
+                        <br />
+                        HARGA
+                      </th>
+                      {showPurposeColumn && (
+                        <th className="w-44 border border-slate-800 px-2 py-2 text-center">
+                          LATAR BELAKANG
+                          <br />
+                          PENGAJUAN
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {slice.items.map((item, localIdx) => {
+                      const globalIdx = slice.startIdx + localIdx;
+                      return (
+                        <tr
+                          key={item ? item.id : `empty-${globalIdx}`}
+                        >
+                          <td className="border border-slate-800 px-1.5 py-1.5 text-center font-bold">
+                            {globalIdx + 1}
+                          </td>
+                          <td className="border border-slate-800 px-2 py-1.5 align-top">
+                            {item ? item.name : ""}
+                          </td>
+                          <td className="border border-slate-800 px-1.5 py-1.5 text-center font-bold align-top">
+                            {item ? `${item.quantity} ${item.unit}` : ""}
+                          </td>
+                          <td className="border border-slate-800 px-1.5 py-1.5 text-center font-bold align-top">
+                            {item ? formatRupiah(item.estimatedPrice) : ""}
+                          </td>
+                          <td className="border border-slate-800 px-1.5 py-1.5 text-center font-bold align-top">
+                            {item
+                              ? formatRupiah(
+                                  item.quantity * item.estimatedPrice
+                                )
+                              : ""}
+                          </td>
+                          {showPurposeColumn && localIdx === 0 && (
+                            <td
+                              rowSpan={
+                                slice.items.length + (slice.isLast ? 1 : 0)
+                              }
+                              className="border border-slate-800 px-2.5 py-2 text-center align-middle text-[10.5px] leading-snug"
+                            >
+                              {request.purpose}
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                    {slice.isLast && (
+                      <tr className="font-bold">
+                        <td
+                          colSpan={4}
+                          className="border border-slate-800 px-2 py-1.5 text-center"
+                        >
+                          TOTAL
+                        </td>
+                        <td className="border border-slate-800 px-1.5 py-1.5 text-center">
+                          {formatRupiah(request.totalAmount)}
+                        </td>
+                        {showPurposeColumn && slice.items.length === 0 && (
+                          <td className="border border-slate-800 px-2.5 py-1.5 text-center text-[10.5px] font-normal">
+                            {request.purpose}
+                          </td>
+                        )}
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              )}
+
+              {slice.isLast &&
+                request.status === "REJECTED" &&
+                request.rejectionReason && (
+                  <div className="rounded border border-rose-400 bg-rose-50/90 px-3 py-1.5 text-[10.5px] text-rose-800">
+                    <strong>Catatan Penolakan ({request.rejectedBy}):</strong>{" "}
+                    {request.rejectionReason}
+                  </div>
+                )}
+
+              {slice.isLast && request.status === "CANCELLED" && (
+                <div className="rounded border border-stone-400 bg-stone-100/95 px-3 py-1.5 text-[10.5px] text-stone-800">
+                  <strong>
+                    DIBATALKAN ({request.cancelledBy || request.requesterName}):
+                  </strong>{" "}
+                  {request.cancelledReason ||
+                    "Pengajuan dibatalkan oleh pemohon."}
+                </div>
+              )}
+
+              {/* Closing Paragraph */}
+              {slice.isLast &&
+                (request.closingParagraph ? (
+                  <p className="whitespace-pre-line pt-1 text-justify">
+                    {request.closingParagraph}
+                  </p>
+                ) : (
+                  <p className="pt-1 text-justify">
+                    Demikian pengajuan dana ini kami sampaikan. Kami mohon
+                    persetujuan Bapak agar{" "}
+                    <span className="font-semibold">{request.title}</span> dapat
+                    diproses. Atas perhatian dan persetujuannya, kami
+                    mengucapkan terima kasih.
+                  </p>
+                ))}
+            </div>
+
+            {slice.isLast ? (
+              /* Dynamic Signature Block (Pemohon + Selected Mengetahui + Area Manager) */
+              <div
+                className={`mt-4 grid ${signatureGridCols} gap-x-8 gap-y-4 pt-2`}
+              >
+                <LetterSignatureSlot
+                  heading={adminConfig.pemohonConfig.signatureHeading}
+                  defaultName={request.requesterName}
+                  roleSubtitle={request.division}
+                  signature={request.requesterSignature}
+                />
+                {mengetahuiSlots.map((slot) => {
+                  const resolved = getSignatureForRole(slot.id, slot.signature);
+                  return (
+                    <LetterSignatureSlot
+                      key={slot.id}
+                      heading="Mengetahui,"
+                      defaultName={slot.defaultName}
+                      roleSubtitle={slot.subtitle}
+                      signature={resolved.record}
+                      isDraft={resolved.isDraft}
+                    />
+                  );
+                })}
+                <LetterSignatureSlot
+                  heading={adminConfig.areaManagerConfig.signatureHeading}
+                  defaultName={adminConfig.areaManagerConfig.defaultName}
+                  roleSubtitle={adminConfig.areaManagerConfig.letterSubtitle}
+                  signature={areaMgr.record}
+                  isDraft={areaMgr.isDraft}
+                />
+              </div>
             ) : (
-              <p className="indent-8 text-justify">
-                Sehubungan dengan{" "}
-                <span className="font-bold">{request.title}</span>, kami
-                mengajukan dana sebesar{" "}
-                <span className="font-bold">
-                  {formatRupiah(request.totalAmount)}
-                </span>{" "}
-                untuk {request.purpose}.
+              <p className="text-right text-[10px] italic text-slate-500">
+                Bersambung ke halaman {pageIdx + 2}...
               </p>
             )}
           </div>
-
-          {/* 5 or 6-Column Formal Table */}
-          <table className="w-full border-collapse bg-white/80 text-[11px]">
-            <thead>
-              <tr className="font-bold text-slate-900">
-                <th className="w-8 border border-slate-800 px-1.5 py-2 text-center">
-                  NO
-                </th>
-                <th className="border border-slate-800 px-2 py-2 text-center">
-                  Deskripsi
-                </th>
-                <th className="w-16 border border-slate-800 px-1.5 py-2 text-center">
-                  QTY
-                </th>
-                <th className="w-24 border border-slate-800 px-1.5 py-2 text-center">
-                  HARGA
-                </th>
-                <th className="w-24 border border-slate-800 px-1.5 py-2 text-center">
-                  TOTAL
-                  <br />
-                  HARGA
-                </th>
-                {showPurposeColumn && (
-                  <th className="w-44 border border-slate-800 px-2 py-2 text-center">
-                    LATAR BELAKANG
-                    <br />
-                    PENGAJUAN
-                  </th>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {displayRows.map((item, idx) => (
-                <tr key={item ? item.id : `empty-${idx}`}>
-                  <td className="border border-slate-800 px-1.5 py-1.5 text-center font-bold">
-                    {idx + 1}
-                  </td>
-                  <td className="border border-slate-800 px-2 py-1.5 align-top">
-                    {item ? item.name : ""}
-                  </td>
-                  <td className="border border-slate-800 px-1.5 py-1.5 text-center font-bold align-top">
-                    {item ? `${item.quantity} ${item.unit}` : ""}
-                  </td>
-                  <td className="border border-slate-800 px-1.5 py-1.5 text-center font-bold align-top">
-                    {item ? formatRupiah(item.estimatedPrice) : ""}
-                  </td>
-                  <td className="border border-slate-800 px-1.5 py-1.5 text-center font-bold align-top">
-                    {item
-                      ? formatRupiah(item.quantity * item.estimatedPrice)
-                      : ""}
-                  </td>
-                  {showPurposeColumn && idx === 0 && (
-                    <td
-                      rowSpan={displayRows.length + 1}
-                      className="border border-slate-800 px-2.5 py-2 text-center align-middle text-[10.5px] leading-snug"
-                    >
-                      {request.purpose}
-                    </td>
-                  )}
-                </tr>
-              ))}
-              <tr className="font-bold">
-                <td
-                  colSpan={4}
-                  className="border border-slate-800 px-2 py-1.5 text-center"
-                >
-                  TOTAL
-                </td>
-                <td className="border border-slate-800 px-1.5 py-1.5 text-center">
-                  {formatRupiah(request.totalAmount)}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-
-          {request.status === "REJECTED" && request.rejectionReason && (
-            <div className="rounded border border-rose-400 bg-rose-50/90 px-3 py-1.5 text-[10.5px] text-rose-800">
-              <strong>Catatan Penolakan ({request.rejectedBy}):</strong>{" "}
-              {request.rejectionReason}
-            </div>
-          )}
-
-          {request.status === "CANCELLED" && (
-            <div className="rounded border border-stone-400 bg-stone-100/95 px-3 py-1.5 text-[10.5px] text-stone-800">
-              <strong>DIBATALKAN ({request.cancelledBy || request.requesterName}):</strong>{" "}
-              {request.cancelledReason || "Pengajuan dibatalkan oleh pemohon."}
-            </div>
-          )}
-
-          {/* Closing Paragraph */}
-          {request.closingParagraph ? (
-            <p className="whitespace-pre-line pt-1 text-justify">
-              {request.closingParagraph}
-            </p>
-          ) : (
-            <p className="pt-1 text-justify">
-              Demikian pengajuan dana ini kami sampaikan. Kami mohon persetujuan
-              Bapak agar <span className="font-semibold">{request.title}</span>{" "}
-              dapat diproses. Atas perhatian dan persetujuannya, kami
-              mengucapkan terima kasih.
-            </p>
-          )}
         </div>
-
-        {/* Dynamic Signature Block (Pemohon + Selected Mengetahui + Area Manager) */}
-        <div className={`mt-4 grid ${signatureGridCols} gap-x-8 gap-y-4 pt-2`}>
-          <LetterSignatureSlot
-            heading={adminConfig.pemohonConfig.signatureHeading}
-            defaultName={request.requesterName}
-            roleSubtitle={request.division}
-            signature={request.requesterSignature}
-          />
-          {mengetahuiSlots.map((slot) => {
-            const resolved = getSignatureForRole(slot.id, slot.signature);
-            return (
-              <LetterSignatureSlot
-                key={slot.id}
-                heading="Mengetahui,"
-                defaultName={slot.defaultName}
-                roleSubtitle={slot.subtitle}
-                signature={resolved.record}
-                isDraft={resolved.isDraft}
-              />
-            );
-          })}
-          <LetterSignatureSlot
-            heading={adminConfig.areaManagerConfig.signatureHeading}
-            defaultName={adminConfig.areaManagerConfig.defaultName}
-            roleSubtitle={adminConfig.areaManagerConfig.letterSubtitle}
-            signature={areaMgr.record}
-            isDraft={areaMgr.isDraft}
-          />
-        </div>
-      </div>
-    </div>
+      ))}
+    </>
   );
 }
 
@@ -600,7 +806,8 @@ export function ScaledA4Preview({
     [resolvedAttachments]
   );
 
-  const totalPages = 1 + attachmentPages.length;
+  const letterPages = useMemo(() => paginateLetterPages(request), [request]);
+  const totalPages = letterPages.length + attachmentPages.length;
   const totalUnscaledHeight =
     totalPages * A4_HEIGHT_PX + (totalPages - 1) * A4_PAGE_GAP_PX;
 
@@ -678,7 +885,8 @@ export default function A4DocumentPreview({
     [resolvedAttachments]
   );
 
-  const totalPages = 1 + attachmentPages.length;
+  const letterPages = useMemo(() => paginateLetterPages(request), [request]);
+  const totalPages = letterPages.length + attachmentPages.length;
   const totalUnscaledHeight =
     totalPages * A4_HEIGHT_PX + (totalPages - 1) * A4_PAGE_GAP_PX;
 
