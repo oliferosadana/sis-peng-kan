@@ -42,33 +42,41 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-[#faf8f5] px-4 py-8">
-      <div className="w-full max-w-md space-y-4">
-        {/* Brand Card */}
-        <div className="rounded-2xl border border-[#ebe3d9] bg-white p-6 shadow-xs sm:p-7">
-          <div className="mb-6 flex flex-col items-center border-b border-[#f2ece4] pb-5 text-center">
-            <img
-              src="/images/amanda-logo.png"
-              alt="Logo Amanda 1999"
-              className="mb-3 h-10 w-auto object-contain"
-            />
-            <h1 className="text-base font-bold text-stone-800">
-              Sistem Pengadaan Kantor
-            </h1>
-            <p className="mt-0.5 text-xs text-stone-500">
+    <div className="flex min-h-dvh items-center justify-center bg-[#09090b] p-4 font-sans text-zinc-100">
+      <div className="w-full max-w-md animate-fade-in space-y-4">
+        {/* Brand Card (Amanda OS Style) */}
+        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/90 p-6 shadow-2xl backdrop-blur-xl sm:p-7">
+          <div className="mb-6 flex flex-col items-center border-b border-zinc-800 pb-5 text-center">
+            <div className="mb-3 rounded-xl bg-white px-4 py-2 shadow-xs">
+              <img
+                src="/images/amanda-logo.png"
+                alt="Logo Amanda 1999"
+                className="h-8 w-auto object-contain"
+              />
+            </div>
+            <div className="flex items-center gap-1.5 text-xs">
+              <span className="font-semibold tracking-tight text-white">
+                Amanda OS
+              </span>
+              <span className="font-mono text-zinc-600">/</span>
+              <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[11px] text-zinc-300">
+                pengadaan-kantor
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs text-zinc-400">
               Masuk dengan akun masing-masing
             </p>
           </div>
 
           {error && (
-            <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+            <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-950/50 px-3.5 py-2.5 text-xs font-medium text-rose-300">
               {error}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-medium text-stone-700">
+              <label className="mb-1.5 block text-xs font-medium text-zinc-300">
                 Username
               </label>
               <input
@@ -77,12 +85,12 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Masukkan username"
                 autoComplete="username"
-                className="w-full rounded-xl border border-[#e6ddd2] bg-[#faf8f5] px-3.5 py-2.5 text-sm text-stone-900 outline-none focus:border-[#7c5843] focus:bg-white"
+                className="w-full rounded-xl border border-zinc-700/80 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-zinc-400"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-stone-700">
+              <label className="mb-1.5 block text-xs font-medium text-zinc-300">
                 Password
               </label>
               <input
@@ -91,24 +99,24 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Masukkan password"
                 autoComplete="current-password"
-                className="w-full rounded-xl border border-[#e6ddd2] bg-[#faf8f5] px-3.5 py-2.5 text-sm text-stone-900 outline-none focus:border-[#7c5843] focus:bg-white"
+                className="w-full rounded-xl border border-zinc-700/80 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-zinc-400"
               />
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#7c5843] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#694836] disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-60"
             >
               <LogIn className="h-4 w-4" />
-              {loading ? "Memeriksa..." : "Masuk"}
+              {loading ? "Memeriksa..." : "Masuk ke Sistem"}
             </button>
           </form>
         </div>
 
-        <div className="flex items-center justify-center gap-1.5 text-[11px] text-stone-400">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          Sesi terenkripsi &amp; dilindungi server
+        <div className="flex items-center justify-center gap-1.5 font-mono text-[11px] text-zinc-500">
+          <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+          Amanda Ecosystem • Sesi terenkripsi
         </div>
       </div>
     </div>
