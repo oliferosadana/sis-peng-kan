@@ -1,5 +1,19 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { parseSessionCookieFromRequest, verifySessionToken } from "./security";
+
+function getRuntimeEnv(key: string): string {
+  const fromProcess = process.env[key];
+  if (fromProcess) return fromProcess;
+  try {
+    const ctx = getCloudflareContext();
+    const envRecord = ctx?.env as unknown as Record<string, unknown> | undefined;
+    const val = envRecord?.[key];
+    return typeof val === "string" ? val : "";
+  } catch {
+    return "";
+  }
+}
 
 function normalizeUrl(raw: string): string {
   const cleaned = raw.trim().replace(/^["']|["']$/g, "");
@@ -27,9 +41,9 @@ function readJwtRole(token: string): string | null {
 
 export function getServerSupabase(): SupabaseClient {
   const url = normalizeUrl(
-    process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || ""
+    getRuntimeEnv("SUPABASE_URL") || getRuntimeEnv("NEXT_PUBLIC_SUPABASE_URL")
   );
-  const rawServiceKey = cleanVal(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
+  const rawServiceKey = cleanVal(getRuntimeEnv("SUPABASE_SERVICE_ROLE_KEY"));
 
   if (!url) {
     throw new Error(
