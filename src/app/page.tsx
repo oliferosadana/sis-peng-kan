@@ -33,7 +33,6 @@ import {
 } from "@/lib/adminConfig";
 import {
   ADMIN_ROLE_ID,
-  logoutSession,
   UserAccount,
 } from "@/lib/userAccounts";
 import {
@@ -41,6 +40,7 @@ import {
   fetchAdminConfigRemote,
   fetchRequestsRemote,
   fetchSessionUserRemote,
+  logoutRemote,
   replaceAttachmentsRemote,
   saveUserSignatureRemote,
   signAreaManagerRemote,
@@ -368,7 +368,7 @@ export default function HomePage() {
     return (
       <LoginScreen
         adminConfig={adminConfig}
-        onLoginSuccess={(u) => {
+        onLoginSuccess={async (u) => {
           setCurrentUser(u);
           if (u.savedSignatureUrl) {
             setSavedSignatures((prev) => ({
@@ -381,6 +381,12 @@ export default function HomePage() {
           }
           setFilter("ALL");
           setReviewerFilter("ALL");
+          const [loadedConfig, loadedRequests] = await Promise.all([
+            fetchAdminConfigRemote(),
+            fetchRequestsRemote([]),
+          ]);
+          setAdminConfig(loadedConfig);
+          setRequests(loadedRequests);
         }}
       />
     );
@@ -391,8 +397,8 @@ export default function HomePage() {
   const isAdmin = role === ADMIN_ROLE_ID;
   const isReviewer = !isPemohon && !isAdmin;
 
-  const handleLogout = () => {
-    logoutSession();
+  const handleLogout = async () => {
+    await logoutRemote();
     setCurrentUser(null);
     setShowForm(false);
     setSelectedRequest(null);

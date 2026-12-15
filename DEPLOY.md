@@ -1,50 +1,29 @@
-# Panduan Deploy via GitHub → Cloudflare Workers + Supabase Self-Hosted
+# Panduan Deploy Produksi Aman: Cloudflare Workers + Supabase Self-Hosted
 
-Proyek ini sudah dikonfigurasi untuk **deploy otomatis lewat GitHub** ke **Cloudflare Workers** menggunakan `@opennextjs/cloudflare` dan **Supabase Self-Hosted**.
-
----
-
-## 1. Persiapan Database Supabase Self-Hosted
-
-1. Buka **Supabase Studio** pada server self-hosted Anda.
-2. Masuk ke **SQL Editor** → **New query**.
-3. Jalankan isi file [`supabase/schema.sql`](./supabase/schema.sql).
-4. Catat **Project URL** dan **Anon Public Key** dari pengaturan API Supabase Anda.
+Aplikasi ini menggunakan arsitektur **Server-Side API Routes** di Cloudflare Workers:
+- Browser **tidak pernah** mengakses database Supabase secara langsung.
+- Password di-hash menggunakan **PBKDF2-SHA256** (100.000 iterasi).
+- Sesi login disimpan dalam **Signed `HttpOnly` Cookie (`HMAC-SHA256`)**.
 
 ---
 
-## 2. Push Proyek ke Repository GitHub
+## 1. Persiapan Database & Keamanan RLS di Supabase Self-Hosted
 
-Dari folder proyek, hubungkan ke repository GitHub Anda lalu push ke branch `main`:
-
-```powershell
-git add .
-git commit -m "Setup sistem pengadaan kantor & deploy Cloudflare"
-git branch -M main
-git remote add origin https://github.com/<username>/<nama-repo>.git
-git push -u origin main
-```
+1. Jalankan [`supabase/schema.sql`](./supabase/schema.sql) di **SQL Editor** Supabase Studio.
+2. Setelah itu, jalankan [`supabase/enable_rls_security.sql`](./supabase/enable_rls_security.sql) untuk **mengaktifkan RLS** dan menutup akses langsung dari `anon` key browser (menghilangkan status `UNRESTRICTED`).
 
 ---
 
-## 3. Cara Deploy Otomatis dari GitHub
+## 2. Pengaturan Variables & Secrets di Cloudflare Workers
 
-Anda dapat memilih salah satu dari dua cara berikut:
+Di **Cloudflare Dashboard → Workers & Pages → (Worker Anda) → Settings → Variables and Secrets**, tambahkan:
 
-### Opsi A: GitHub Actions (Sudah Disiapkan)
-Workflow sudah tersedia di [`.github/workflows/deploy-cloudflare.yml`](./.github/workflows/deploy-cloudflare.yml).
-Tambahkan 4 *Repository Secrets* di GitHub (**Settings → Secrets and variables → Actions → New repository secret**):
-- `CLOUDFLARE_API_TOKEN` (API Token Cloudflare dengan izin *Edit Cloudflare Workers*)
-- `CLOUDFLARE_ACCOUNT_ID` (Account ID Cloudflare Anda)
-- `NEXT_PUBLIC_SUPABASE_URL` (URL Supabase Self-Hosted Anda)
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Anon Key Supabase Self-Hosted Anda)
+- `SUPABASE_URL` (atau `NEXT_PUBLIC_SUPABASE_URL`): `https://supabase-pengajuan.146.235.22.182.sslip.io`
+- `SUPABASE_SERVICE_ROLE_KEY` (**Secret**): *Service Role Key* dari Supabase Self-Hosted Anda *(wajib agar server bisa membaca/menulis tabel saat RLS aktif)*.
+- `SESSION_SECRET` (**Secret**): string acak panjang (minimal 32 karakter) untuk menandatangani cookie sesi login.
 
-Setiap kali Anda `git push` ke `main`, GitHub Actions akan otomatis menjalankan `npm run lint`, `npm run cf:build` (di Linux Ubuntu), dan deploy ke Cloudflare Workers.
+---
 
-### Opsi B: Cloudflare Dashboard Git Integration
-1. Buka **Cloudflare Dashboard → Workers & Pages → Create → Import a repository**.
-2. Pilih repository GitHub Anda.
-3. Atur:
-   - **Build command:** `npm run cf:build`
-   - **Deploy command:** `npx wrangler deploy`
-   - **Environment variables:** `NEXT_PUBLIC_SUPABASE_URL` & `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+## 3. Ganti Password Default
+
+Login pertama kali dengan `admin` / `123`, lalu segera ubah password default semua akun uji coba di database atau buat akun baru yang aman melalui Panel Admin (`/admin`).
