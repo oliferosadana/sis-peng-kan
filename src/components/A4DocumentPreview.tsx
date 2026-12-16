@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Printer, X } from "lucide-react";
 import {
   AttachmentItem,
+  CustomTableCell,
   ProcurementRequest,
   RenderedAttachmentPage,
   SignatureRecord,
@@ -254,6 +255,8 @@ function LetterSignatureSlot({
 interface LetterPageSlice {
   startIdx: number;
   items: (ProcurementRequest["items"][number] | null)[];
+  customRows?: CustomTableCell[][];
+  customRowStartIdx?: number;
   isFirst: boolean;
   isLast: boolean;
 }
@@ -299,6 +302,101 @@ function paginateLetterPages(request: ProcurementRequest): LetterPageSlice[] {
 
   const lastPageFooterHeight =
     34 + statusBannerHeight + 20 + closingLines * 18 + signatureRows * 116 + 24;
+
+  // Custom Table pagination
+  if (request.customTable) {
+    const ct = request.customTable;
+    const ctRowHeights = ct.rows.map((row, ri) => {
+      const baseH = ct.rowHeights?.[ri] ?? 28;
+      const maxTextLines = row.reduce((mx, cell) => {
+        if (cell.hidden) return mx;
+        const lines = (cell.text || "").split("\n").reduce((acc, ln) => {
+          return acc + Math.max(1, Math.ceil(ln.length / 24));
+        }, 0);
+        return Math.max(mx, lines);
+      }, 1);
+      return Math.max(baseH, maxTextLines * 16 + 12);
+    });
+    const totalCtHeight = ctRowHeights.reduce((s, h) => s + h, 0);
+
+    if (
+      firstPageHeaderHeight + totalCtHeight + lastPageFooterHeight <=
+      LETTER_USABLE_HEIGHT_PX
+    ) {
+      return [
+        {
+          startIdx: 0,
+          items: [],
+          customRows: ct.rows,
+          customRowStartIdx: 0,
+          isFirst: true,
+          isLast: true,
+        },
+      ];
+    }
+
+    // If custom table fits on page 1 without footer, put table on page 1 and footer on page 2
+    if (firstPageHeaderHeight + totalCtHeight <= LETTER_USABLE_HEIGHT_PX) {
+      return [
+        {
+          startIdx: 0,
+          items: [],
+          customRows: ct.rows,
+          customRowStartIdx: 0,
+          isFirst: true,
+          isLast: false,
+        },
+        {
+          startIdx: 0,
+          items: [],
+          customRows: [],
+          customRowStartIdx: ct.rows.length,
+          isFirst: false,
+          isLast: true,
+        },
+      ];
+    }
+
+    // Split custom rows across pages (avoiding splitting active rowSpan if possible)
+    const ctPages: { rows: CustomTableCell[][]; startIdx: number }[] = [];
+    let cCursor = 0;
+    while (cCursor < ct.rows.length) {
+      const isFirst = ctPages.length === 0;
+      const headerH = isFirst ? firstPageHeaderHeight : continuationHeaderHeight;
+      const budget = Math.max(100, LETTER_USABLE_HEIGHT_PX - headerH);
+      const start = cCursor;
+      const sliceRows: CustomTableCell[][] = [];
+      let used = 0;
+      while (cCursor < ct.rows.length) {
+        const h = ctRowHeights[cCursor];
+        if (sliceRows.length > 0 && used + h > budget) break;
+        sliceRows.push(ct.rows[cCursor]);
+        used += h;
+        cCursor++;
+      }
+      ctPages.push({ rows: sliceRows, startIdx: start });
+    }
+
+    const lastCt = ctPages[ctPages.length - 1];
+    const lastCtHeader =
+      ctPages.length === 1 ? firstPageHeaderHeight : continuationHeaderHeight;
+    const lastCtH = lastCt.rows.reduce(
+      (s, _, i) => s + (ctRowHeights[lastCt.startIdx + i] ?? 28),
+      0
+    );
+    if (lastCtHeader + lastCtH + lastPageFooterHeight > LETTER_USABLE_HEIGHT_PX) {
+      ctPages.push({ rows: [], startIdx: ct.rows.length });
+    }
+
+    return ctPages.map((p, idx) => ({
+      startIdx: 0,
+      items: [],
+      customRows: p.rows,
+      customRowStartIdx: p.startIdx,
+      isFirst: idx === 0,
+      isLast: idx === ctPages.length - 1,
+    }));
+  }
 
   const rowHeights = displayRows.map((row) =>
     estimateItemRowHeight(row, showPurpose)
@@ -550,8 +648,55 @@ export function A4Sheet({
                 </div>
               )}
 
-              {/* 5 or 6-Column Formal Table */}
-              {(slice.items.length > 0 || slice.isLast) && (
+              {/* Custom Full Table OR Standard 5/6-Column Formal Table */}
+              {request.customTable ? (
+                slice.customRows &&
+                slice.customRows.length > 0 && (
+                  <table className="w-full table-fixed border-collapse bg-white/85 text-[11px]">
+                    <colgroup>
+                      {request.customTable.colWidths.map((w, ci) => (
+                        <col key={`ct-col-${ci}`} style={{ width: `${w}%` }} />
+                      ))}
+                    </colgroup>
+                    <tbody>
+                      {slice.customRows.map((row, localRi) => {
+                        const globalRi = (slice.customRowStartIdx ?? 0) + localRi;
+                        const minH =
+                          request.customTable?.rowHeights?.[globalRi] ?? 28;
+                        return (
+                          <tr
+                            key={`ct-p-row-${globalRi}`}
+                            style={{ height: `${minH}px` }}
+                          >
+                            {row.map((cell, ci) => {
+                              if (cell.hidden) return null;
+                              return (
+                                <td
+                                  key={`ct-p-cell-${globalRi}-${ci}`}
+                                  colSpan={cell.colSpan}
+                                  rowSpan={cell.rowSpan}
+                                  style={{
+                                    backgroundColor:
+                                      cell.bgColor || "transparent",
+                                    color: cell.textColor || "#0f172a",
+                                    textAlign: cell.align ?? "left",
+                                  }}
+                                  className={`whitespace-pre-line border border-slate-800 px-2 py-1.5 align-middle leading-snug ${
+                                    cell.bold ? "font-bold" : "font-normal"
+                                  } ${cell.italic ? "italic" : ""}`}
+                                >
+                                  {cell.text}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )
+              ) : (
+                (slice.items.length > 0 || slice.isLast) && (
                 <table className="w-full border-collapse bg-white/80 text-[11px]">
                   <thead>
                     <tr className="font-bold text-slate-900">
@@ -640,6 +785,7 @@ export function A4Sheet({
                     )}
                   </tbody>
                 </table>
+                )
               )}
 
               {slice.isLast &&

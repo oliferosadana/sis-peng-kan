@@ -50,6 +50,24 @@ export interface RenderedAttachmentPage {
   height: number;
 }
 
+export interface CustomTableCell {
+  text: string;
+  colSpan?: number;
+  rowSpan?: number;
+  hidden?: boolean;
+  bold?: boolean;
+  italic?: boolean;
+  align?: "left" | "center" | "right";
+  bgColor?: string;
+  textColor?: string;
+}
+
+export interface CustomTableData {
+  colWidths: number[]; // percentages totaling ~100
+  rowHeights?: number[]; // optional min-height in px per row
+  rows: CustomTableCell[][];
+}
+
 export interface ProcurementRequest {
   id: string;
   requestNumber: string;
@@ -67,6 +85,7 @@ export interface ProcurementRequest {
   introParagraph?: string;
   closingParagraph?: string;
   items: ProcurementItem[];
+  customTable?: CustomTableData | null;
   attachments?: AttachmentItem[];
   totalAmount: number;
   status: RequestStatus;

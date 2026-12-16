@@ -23,13 +23,18 @@ import {
   PenTool,
   FileText,
   SlidersHorizontal,
+  Table2,
 } from "lucide-react";
 import SignaturePad from "./SignaturePad";
 import AttachmentUploader from "./AttachmentUploader";
 import { ScaledA4Preview } from "./A4DocumentPreview";
 import RichTextEditable from "./RichTextEditable";
+import CustomTableEditor, {
+  createCustomTableFromStandard,
+} from "./CustomTableEditor";
 import {
   AttachmentItem,
+  CustomTableData,
   MengetahuiSlot,
   ProcurementItem,
   ProcurementRequest,
@@ -148,6 +153,15 @@ export default function ProcurementForm({
   const [showSignersModal, setShowSignersModal] = useState(false);
   const [showAttachmentsModal, setShowAttachmentsModal] = useState(false);
   const [showSignatureModal, setShowSignatureModal] = useState(false);
+  const [useCustomTable, setUseCustomTable] = useState<boolean>(
+    Boolean(initialRequest?.customTable)
+  );
+  const [customTable, setCustomTable] = useState<CustomTableData | null>(
+    () => initialRequest?.customTable ?? null
+  );
+  const [customTotalAmount, setCustomTotalAmount] = useState<number>(
+    () => initialRequest?.totalAmount ?? 0
+  );
   const [error, setError] = useState<string | null>(null);
 
   // Responsive scaling for A4 Word sheet
@@ -239,6 +253,26 @@ export default function ProcurementForm({
       }));
   };
 
+  const effectiveTotalAmount = useCustomTable ? customTotalAmount : totalAmount;
+
+  const handleToggleCustomTable = () => {
+    if (!useCustomTable) {
+      setCustomTable((prev) =>
+        prev ??
+        createCustomTableFromStandard(
+          items,
+          purpose,
+          showPurposeInTable,
+          totalAmount
+        )
+      );
+      setCustomTotalAmount(totalAmount);
+      setUseCustomTable(true);
+    } else {
+      setUseCustomTable(false);
+    }
+  };
+
   const buildRequestObject = (sigUrl: string): ProcurementRequest => {
     const now = new Date().toISOString();
     const validItems = items.filter((i) => i.name.trim() && i.quantity > 0);
@@ -276,14 +310,17 @@ export default function ProcurementForm({
           : [
               {
                 id: "preview-1",
-                name: "(Belum ada item)",
+                name: useCustomTable
+                  ? title.trim() || "Sesuai tabel pengajuan"
+                  : "(Belum ada item)",
                 quantity: 1,
-                unit: "unit",
-                estimatedPrice: 0,
+                unit: "paket",
+                estimatedPrice: useCustomTable ? customTotalAmount : 0,
               },
             ],
+      customTable: useCustomTable ? customTable : null,
       attachments,
-      totalAmount,
+      totalAmount: effectiveTotalAmount,
       status: "PENDING",
       requesterSignature: {
         signerName:
@@ -312,10 +349,20 @@ export default function ProcurementForm({
       return;
     }
 
-    const validItems = items.filter((i) => i.name.trim() && i.quantity > 0);
-    if (validItems.length === 0) {
-      setError("Minimal isi 1 barang/jasa pada tabel pengajuan.");
-      return;
+    if (useCustomTable) {
+      const hasAnyCellText = customTable?.rows.some((row) =>
+        row.some((cell) => !cell.hidden && cell.text.trim().length > 0)
+      );
+      if (!hasAnyCellText) {
+        setError("Isi minimal 1 sel pada tabel custom pengajuan.");
+        return;
+      }
+    } else {
+      const validItems = items.filter((i) => i.name.trim() && i.quantity > 0);
+      if (validItems.length === 0) {
+        setError("Minimal isi 1 barang/jasa pada tabel pengajuan.");
+        return;
+      }
     }
 
     if (!signatureUrl) {
@@ -553,16 +600,46 @@ export default function ProcurementForm({
             {signatureUrl ? "TTD Pemohon ✓" : "Bubuhkan TTD"}
           </button>
 
-          {/* Toggle Purpose Column */}
-          <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#e2d9cd] bg-white px-2.5 py-1.5 text-[11px] font-medium text-stone-700">
-            <input
-              type="checkbox"
-              checked={showPurposeInTable}
-              onChange={(e) => setShowPurposeInTable(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[#7c5843]"
-            />
-            Kolom Latar Belakang
-          </label>
+          {/* Toggle Custom Full Table vs Standard Table */}
+          <button
+            type="button"
+            onClick={handleToggleCustomTable}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+              useCustomTable
+                ? "border-[#7c5843] bg-[#7c5843] text-white"
+                : "border-[#d6c7b8] bg-white text-[#5c3e2e] hover:bg-[#f7f2ec]"
+            }`}
+            title="Ubah antara Tabel Standar dan Tabel Custom Bebas (merge, warna, ukuran sel)"
+          >
+            <Table2 className="h-3.5 w-3.5" />
+            {useCustomTable ? "Tabel Custom Aktif" : "Tabel Custom Penuh"}
+          </button>
+
+          {useCustomTable ? (
+            <div className="ml-auto flex items-center gap-1.5 rounded-lg border border-[#e2d9cd] bg-white px-2.5 py-1 text-[11px]">
+              <span className="font-medium text-stone-600">Total Dana (Rp):</span>
+              <input
+                type="number"
+                min={0}
+                step={1000}
+                value={customTotalAmount}
+                onChange={(e) =>
+                  setCustomTotalAmount(Math.max(0, Number(e.target.value)))
+                }
+                className="w-28 rounded bg-[#faf8f5] px-1.5 py-0.5 text-right font-semibold text-stone-800 outline-none focus:ring-1 focus:ring-[#7c5843]"
+              />
+            </div>
+          ) : (
+            <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#e2d9cd] bg-white px-2.5 py-1.5 text-[11px] font-medium text-stone-700">
+              <input
+                type="checkbox"
+                checked={showPurposeInTable}
+                onChange={(e) => setShowPurposeInTable(e.target.checked)}
+                className="h-3.5 w-3.5 accent-[#7c5843]"
+              />
+              Kolom Latar Belakang
+            </label>
+          )}
         </div>
 
         {error && (
@@ -701,9 +778,16 @@ export default function ProcurementForm({
                       />
                     </div>
 
-                    {/* Editable A4 Table */}
-                    <div>
-                      <table className="w-full border-collapse bg-white/85 text-[11px]">
+                    {/* Editable A4 Table (Standard OR Full Custom) */}
+                    {useCustomTable && customTable ? (
+                      <CustomTableEditor
+                        value={customTable}
+                        onChange={setCustomTable}
+                        paperScale={paperScale}
+                      />
+                    ) : (
+                      <div>
+                        <table className="w-full border-collapse bg-white/85 text-[11px]">
                         <thead>
                           <tr className="font-bold text-slate-900">
                             <th className="w-8 border border-slate-800 px-1.5 py-2 text-center">
@@ -870,6 +954,7 @@ export default function ProcurementForm({
                         </span>
                       </div>
                     </div>
+                    )}
 
                     {/* Closing Paragraph (Word Rich Text) */}
                     <div className="pt-1">

@@ -3,6 +3,7 @@ import { getServerSupabase, requireSessionUser } from "@/lib/supabaseServer";
 import { notifyProcurementEvent } from "@/lib/wahaServer";
 import {
   AttachmentItem,
+  CustomTableData,
   MengetahuiSlot,
   ProcurementItem,
   ProcurementRequest,
@@ -33,6 +34,7 @@ interface DbRequestRow {
   opening_greeting: string | null;
   intro_paragraph: string | null;
   closing_paragraph: string | null;
+  custom_table: CustomTableData | null;
   total_amount: number;
   status: ProcurementRequest["status"];
   rejection_reason: string | null;
@@ -130,6 +132,7 @@ function mapDbRequest(row: DbRequestRow): ProcurementRequest {
     introParagraph: row.intro_paragraph ?? undefined,
     closingParagraph: row.closing_paragraph ?? undefined,
     items,
+    customTable: row.custom_table ?? null,
     attachments,
     totalAmount: Number(row.total_amount),
     status: row.status,
@@ -229,6 +232,7 @@ export async function POST(req: Request) {
     opening_greeting: body.openingGreeting ?? "Dengan Hormat,",
     intro_paragraph: body.introParagraph ?? null,
     closing_paragraph: body.closingParagraph ?? null,
+    custom_table: body.customTable ?? null,
     total_amount: body.totalAmount,
     status: "PENDING",
     rejection_reason: null,

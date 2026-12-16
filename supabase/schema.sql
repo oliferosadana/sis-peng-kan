@@ -71,6 +71,7 @@ create table if not exists public.procurement_requests (
   opening_greeting text default 'Dengan Hormat,',
   intro_paragraph text,
   closing_paragraph text,
+  custom_table jsonb,
   total_amount numeric(15, 2) not null default 0,
   status text not null default 'PENDING' check (status in ('PENDING','REVISION','APPROVED','REJECTED','CANCELLED','PURCHASED')),
   rejection_reason text,
