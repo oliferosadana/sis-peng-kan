@@ -944,7 +944,7 @@ export default function ProcurementForm({
                 />
 
                 {/* Editable Document Content */}
-                <div className="relative z-10 flex min-h-[297mm] flex-col justify-between px-[16mm] pt-[36mm] pb-[22mm] text-[11.5px] leading-relaxed text-slate-900">
+                <div className="relative z-10 flex min-h-[297mm] flex-col justify-between px-[16mm] pt-[41mm] pb-[22mm] text-[11.5px] leading-relaxed text-slate-900">
                   <div className="space-y-3">
                     {/* Top Left Date & City + Letter Metadata */}
                     <div className="space-y-0.5 font-bold">
