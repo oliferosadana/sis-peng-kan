@@ -24,6 +24,8 @@ import {
   FileText,
   SlidersHorizontal,
   Table2,
+  Save,
+  RotateCcw,
 } from "lucide-react";
 import SignaturePad from "./SignaturePad";
 import AttachmentUploader from "./AttachmentUploader";
@@ -50,12 +52,19 @@ import {
 } from "@/lib/adminConfig";
 import { UserAccount } from "@/lib/userAccounts";
 import { stripHtmlToText } from "@/lib/richText";
+import {
+  clearProcurementDraft,
+  ProcurementDraft,
+  saveProcurementDraft,
+} from "@/lib/draftStorage";
 
 interface ProcurementFormProps {
   onClose: () => void;
   onSubmit: (request: ProcurementRequest) => void;
   savedSignatureUrl?: string | null;
   initialRequest?: ProcurementRequest | null;
+  initialDraft?: ProcurementDraft | null;
+  onDraftChange?: (draft: ProcurementDraft | null) => void;
   adminConfig?: AdminConfig;
   currentUser?: UserAccount | null;
 }
@@ -75,6 +84,8 @@ export default function ProcurementForm({
   onSubmit,
   savedSignatureUrl,
   initialRequest,
+  initialDraft,
+  onDraftChange,
   adminConfig = DEFAULT_ADMIN_CONFIG,
   currentUser,
 }: ProcurementFormProps) {
@@ -83,45 +94,66 @@ export default function ProcurementForm({
       ? adminConfig.divisions
       : DEFAULT_ADMIN_CONFIG.divisions;
 
+  const seedDraft = !initialRequest ? initialDraft : null;
+
   const [editorMode, setEditorMode] = useState<"word" | "form">("word");
   const [requestNumber, setRequestNumber] = useState(
     () =>
       initialRequest?.requestNumber ||
+      seedDraft?.requestNumber ||
       generateDynamicRequestNumber(adminConfig.letterNumberPrefix)
   );
   const [city, setCity] = useState(
-    initialRequest?.city ?? adminConfig.defaultCity
+    initialRequest?.city ?? seedDraft?.city ?? adminConfig.defaultCity
   );
-  const [letterDate, setLetterDate] = useState(() =>
-    toInputDate(initialRequest?.letterDate)
+  const [letterDate, setLetterDate] = useState(
+    () =>
+      seedDraft?.letterDate || toInputDate(initialRequest?.letterDate)
   );
   const [recipientName, setRecipientName] = useState(
-    initialRequest?.recipientName ?? adminConfig.defaultRecipientName
+    initialRequest?.recipientName ??
+      seedDraft?.recipientName ??
+      adminConfig.defaultRecipientName
   );
   const [recipientTitle, setRecipientTitle] = useState(
-    initialRequest?.recipientTitle ?? adminConfig.defaultRecipientTitle
+    initialRequest?.recipientTitle ??
+      seedDraft?.recipientTitle ??
+      adminConfig.defaultRecipientTitle
   );
   const [requesterName, setRequesterName] = useState(
     initialRequest?.requesterName ??
+      seedDraft?.requesterName ??
       currentUser?.name ??
       adminConfig.pemohonConfig.defaultName
   );
   const [division, setDivision] = useState(
-    initialRequest?.division ?? currentUser?.division ?? divisions[0]
+    initialRequest?.division ??
+      seedDraft?.division ??
+      currentUser?.division ??
+      divisions[0]
   );
-  const [title, setTitle] = useState(initialRequest?.title ?? "");
-  const [purpose, setPurpose] = useState(initialRequest?.purpose ?? "");
+  const [title, setTitle] = useState(
+    initialRequest?.title ?? seedDraft?.title ?? ""
+  );
+  const [purpose, setPurpose] = useState(
+    initialRequest?.purpose ?? seedDraft?.purpose ?? ""
+  );
   const [showPurposeInTable, setShowPurposeInTable] = useState(
-    initialRequest?.showPurposeInTable ?? true
+    initialRequest?.showPurposeInTable ??
+      seedDraft?.showPurposeInTable ??
+      true
   );
   const [openingGreeting, setOpeningGreeting] = useState(
-    initialRequest?.openingGreeting ?? "Dengan Hormat,"
+    initialRequest?.openingGreeting ??
+      seedDraft?.openingGreeting ??
+      "Dengan Hormat,"
   );
   const [introParagraph, setIntroParagraph] = useState(
-    initialRequest?.introParagraph ?? ""
+    initialRequest?.introParagraph ?? seedDraft?.introParagraph ?? ""
   );
   const [closingParagraph, setClosingParagraph] = useState(
     initialRequest?.closingParagraph ??
+      seedDraft?.closingParagraph ??
       "Demikian pengajuan ini kami sampaikan. Kami mohon persetujuan Bapak agar pengajuan tersebut dapat diproses. Atas perhatian dan persetujuannya, kami mengucapkan terima kasih."
   );
   const [selectedMengetahuiIds, setSelectedMengetahuiIds] = useState<string[]>(
@@ -129,24 +161,29 @@ export default function ProcurementForm({
       if (initialRequest?.mengetahuiSlots) {
         return initialRequest.mengetahuiSlots.map((s) => s.id);
       }
+      if (seedDraft?.selectedMengetahuiIds) {
+        return seedDraft.selectedMengetahuiIds;
+      }
       return adminConfig.mengetahuiOptions.slice(0, 2).map((o) => o.id);
     }
   );
   const [items, setItems] = useState<ProcurementItem[]>(() =>
     initialRequest?.items?.length
       ? initialRequest.items
-      : [
-          {
-            id: crypto.randomUUID(),
-            name: "",
-            quantity: 1,
-            unit: "paket",
-            estimatedPrice: 0,
-          },
-        ]
+      : seedDraft?.items?.length
+        ? seedDraft.items
+        : [
+            {
+              id: crypto.randomUUID(),
+              name: "",
+              quantity: 1,
+              unit: "paket",
+              estimatedPrice: 0,
+            },
+          ]
   );
   const [attachments, setAttachments] = useState<AttachmentItem[]>(
-    () => initialRequest?.attachments ?? []
+    () => initialRequest?.attachments ?? seedDraft?.attachments ?? []
   );
   const [signatureUrl, setSignatureUrl] = useState<string | null>(
     savedSignatureUrl ?? null
@@ -156,16 +193,19 @@ export default function ProcurementForm({
   const [showAttachmentsModal, setShowAttachmentsModal] = useState(false);
   const [showSignatureModal, setShowSignatureModal] = useState(false);
   const [useCustomTable, setUseCustomTable] = useState<boolean>(
-    Boolean(initialRequest?.customTable)
+    Boolean(initialRequest?.customTable ?? seedDraft?.useCustomTable)
   );
   const [customTable, setCustomTable] = useState<CustomTableData | null>(
-    () => initialRequest?.customTable ?? null
+    () => initialRequest?.customTable ?? seedDraft?.customTable ?? null
   );
   const [customTotalAmount, setCustomTotalAmount] = useState<number>(
-    () => initialRequest?.totalAmount ?? 0
+    () => initialRequest?.totalAmount ?? seedDraft?.customTotalAmount ?? 0
   );
   const [externalSigners, setExternalSigners] = useState<ExternalSigner[]>(
-    () => initialRequest?.externalSigners ?? []
+    () => initialRequest?.externalSigners ?? seedDraft?.externalSigners ?? []
+  );
+  const [draftNotice, setDraftNotice] = useState<string | null>(() =>
+    seedDraft ? "Draft terakhir dimuat otomatis" : null
   );
   const [extName, setExtName] = useState("");
   const [extSubtitle, setExtSubtitle] = useState("");
@@ -406,6 +446,119 @@ export default function ProcurementForm({
     };
   };
 
+  const buildCurrentDraft = useCallback((): ProcurementDraft => {
+    return {
+      requestNumber,
+      city,
+      letterDate,
+      recipientName,
+      recipientTitle,
+      requesterName,
+      division,
+      title,
+      purpose,
+      showPurposeInTable,
+      openingGreeting,
+      introParagraph,
+      closingParagraph,
+      selectedMengetahuiIds,
+      items,
+      useCustomTable,
+      customTable,
+      customTotalAmount,
+      externalSigners,
+      attachments,
+      savedAt: new Date().toISOString(),
+    };
+  }, [
+    requestNumber,
+    city,
+    letterDate,
+    recipientName,
+    recipientTitle,
+    requesterName,
+    division,
+    title,
+    purpose,
+    showPurposeInTable,
+    openingGreeting,
+    introParagraph,
+    closingParagraph,
+    selectedMengetahuiIds,
+    items,
+    useCustomTable,
+    customTable,
+    customTotalAmount,
+    externalSigners,
+    attachments,
+  ]);
+
+  // Auto-save draft while creating a new request
+  useEffect(() => {
+    if (initialRequest) return;
+    const hasMeaningfulInput =
+      title.trim().length > 0 ||
+      purpose.trim().length > 0 ||
+      stripHtmlToText(introParagraph).length > 0 ||
+      items.some((i) => i.name.trim().length > 0) ||
+      Boolean(useCustomTable && customTable);
+
+    if (!hasMeaningfulInput) return;
+
+    const timer = setTimeout(() => {
+      const draft = buildCurrentDraft();
+      saveProcurementDraft(currentUser?.id, draft);
+      onDraftChange?.(draft);
+      setDraftNotice("Draft tersimpan otomatis");
+    }, 700);
+
+    return () => clearTimeout(timer);
+  }, [
+    initialRequest,
+    title,
+    purpose,
+    introParagraph,
+    items,
+    useCustomTable,
+    customTable,
+    buildCurrentDraft,
+    currentUser?.id,
+    onDraftChange,
+  ]);
+
+  const handleSaveDraft = () => {
+    const draft = buildCurrentDraft();
+    saveProcurementDraft(currentUser?.id, draft);
+    onDraftChange?.(draft);
+    setDraftNotice("Draft disimpan ✓");
+  };
+
+  const handleResetDraft = () => {
+    clearProcurementDraft(currentUser?.id);
+    onDraftChange?.(null);
+    setRequestNumber(
+      generateDynamicRequestNumber(adminConfig.letterNumberPrefix)
+    );
+    setTitle("");
+    setPurpose("");
+    setIntroParagraph("");
+    setUseCustomTable(false);
+    setCustomTable(null);
+    setCustomTotalAmount(0);
+    setExternalSigners([]);
+    setAttachments([]);
+    setItems([
+      {
+        id: crypto.randomUUID(),
+        name: "",
+        quantity: 1,
+        unit: "paket",
+        estimatedPrice: 0,
+      },
+    ]);
+    setDraftNotice(null);
+  };
+
   const submitForm = () => {
     setError(null);
 
@@ -439,6 +592,11 @@ export default function ProcurementForm({
       setError("Silakan bubuhkan tanda tangan Pemohon pada bagian bawah surat.");
       if (editorMode === "word") setShowSignatureModal(true);
       return;
+    }
+
+    if (!initialRequest) {
+      clearProcurementDraft(currentUser?.id);
+      onDraftChange?.(null);
     }
 
     onSubmit(buildRequestObject(signatureUrl));
@@ -501,6 +659,40 @@ export default function ProcurementForm({
               <span className="hidden sm:inline">Mode Form Cepat</span>
               <span className="sm:hidden">Form</span>
             </button>
+
+            {!initialRequest && (
+              <>
+                {draftNotice && (
+                  <span className="hidden text-[11px] font-medium text-emerald-700 md:inline">
+                    {draftNotice}
+                  </span>
+                )}
+                {seedDraft && (
+                  <button
+                    type="button"
+                    onClick={handleResetDraft}
+                    className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-stone-600 hover:bg-stone-50"
+                    title="Kosongkan draft dan mulai surat baru"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Mulai Baru</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSaveDraft();
+                    onClose();
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#d6c7b8] bg-[#faf7f2] px-2.5 py-1.5 text-xs font-semibold text-[#5c3e2e] hover:bg-[#efe5da]"
+                  title="Simpan sebagai draft dan lanjutkan nanti"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Simpan Draft</span>
+                  <span className="sm:hidden">Draft</span>
+                </button>
+              </>
+            )}
 
             <button
               type="button"

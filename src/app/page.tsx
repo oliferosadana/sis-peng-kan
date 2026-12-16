@@ -19,6 +19,8 @@ import {
   Archive,
   Bell,
   MessageCircle,
+  FileEdit,
+  Trash2,
 } from "lucide-react";
 import LoginScreen from "@/components/LoginScreen";
 import ProcurementForm from "@/components/ProcurementForm";
@@ -50,6 +52,11 @@ import {
   upsertRequestRemote,
 } from "@/lib/dataService";
 import { SavedSignaturesMap } from "@/lib/signatureStorage";
+import {
+  clearProcurementDraft,
+  loadProcurementDraft,
+  ProcurementDraft,
+} from "@/lib/draftStorage";
 import {
   AttachmentItem,
   ProcurementRequest,
@@ -302,6 +309,7 @@ export default function HomePage() {
   );
   const [selectedRequest, setSelectedRequest] =
     useState<ProcurementRequest | null>(null);
+  const [savedDraft, setSavedDraft] = useState<ProcurementDraft | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -323,6 +331,7 @@ export default function HomePage() {
 
         if (sessionRes.user) {
           setCurrentUser(sessionRes.user);
+          setSavedDraft(loadProcurementDraft(sessionRes.user.id));
           if (!sessionRes.user.whatsappNumber) {
             setShowWhatsappModal(true);
           }
@@ -379,6 +388,7 @@ export default function HomePage() {
         adminConfig={adminConfig}
         onLoginSuccess={async (u) => {
           setCurrentUser(u);
+          setSavedDraft(loadProcurementDraft(u.id));
           if (!u.whatsappNumber) {
             setShowWhatsappModal(true);
           }
@@ -476,12 +486,12 @@ export default function HomePage() {
       const next = prev.map((req) =>
         req.id === id
           ? {
-              ...req,
-              status: "REVISION" as const,
-              revisionBy,
-              revisionNote: note,
-              updatedAt: now,
-            }
+            ...req,
+            status: "REVISION" as const,
+            revisionBy,
+            revisionNote: note,
+            updatedAt: now,
+          }
           : req
       );
       persistRequests(next);
@@ -550,12 +560,12 @@ export default function HomePage() {
       const next = prev.map((req) =>
         req.id === id
           ? {
-              ...req,
-              status: "REJECTED" as const,
-              rejectedBy,
-              rejectionReason: reason,
-              updatedAt: now,
-            }
+            ...req,
+            status: "REJECTED" as const,
+            rejectedBy,
+            rejectionReason: reason,
+            updatedAt: now,
+          }
           : req
       );
       persistRequests(next);
@@ -612,13 +622,13 @@ export default function HomePage() {
       const next = prev.map((req) =>
         req.id === id
           ? {
-              ...req,
-              status: "CANCELLED" as const,
-              cancelledBy,
-              cancelledReason: reason,
-              cancelledAt: now,
-              updatedAt: now,
-            }
+            ...req,
+            status: "CANCELLED" as const,
+            cancelledBy,
+            cancelledReason: reason,
+            cancelledAt: now,
+            updatedAt: now,
+          }
           : req
       );
       persistRequests(next);
@@ -667,17 +677,17 @@ export default function HomePage() {
   // - Admin sees all requests
   const roleScopedRequests = isPemohon
     ? requests.filter(
-        (r) =>
-          r.requesterId === currentUser.id ||
-          (!r.requesterId && r.requesterName === currentUser.name)
-      )
+      (r) =>
+        r.requesterId === currentUser.id ||
+        (!r.requesterId && r.requesterName === currentUser.name)
+    )
     : isReviewer
       ? requests.filter(
-          (r) =>
-            needsMySignature(r, role) ||
-            signedByMe(r, role) ||
-            isCancelledRelevantToReviewer(r, role)
-        )
+        (r) =>
+          needsMySignature(r, role) ||
+          signedByMe(r, role) ||
+          isCancelledRelevantToReviewer(r, role)
+      )
       : requests;
 
   const activeScopedRequests = roleScopedRequests.filter(
@@ -691,10 +701,10 @@ export default function HomePage() {
     ? reviewerFilter === "ARCHIVE"
       ? archivedScopedRequests
       : activeScopedRequests.filter((r) => {
-          if (reviewerFilter === "NEEDS_SIGN") return needsMySignature(r, role);
-          if (reviewerFilter === "SIGNED") return signedByMe(r, role);
-          return true;
-        })
+        if (reviewerFilter === "NEEDS_SIGN") return needsMySignature(r, role);
+        if (reviewerFilter === "SIGNED") return signedByMe(r, role);
+        return true;
+      })
     : filter === "ARCHIVE"
       ? archivedScopedRequests
       : filter === "ALL"
@@ -721,23 +731,31 @@ export default function HomePage() {
   const userSavedSignature = savedSignatures[currentUser.id]?.dataUrl ?? null;
 
   return (
-    <div className="min-h-dvh bg-[#faf8f5] pb-24 sm:pb-12">
+    <div className="min-h-dvh bg-[#fafafa] pb-24 text-zinc-950 sm:pb-12">
       <div className="no-print">
-        {/* Top App Bar */}
-        <header className="sticky top-0 z-30 border-b border-[#ebe3d9] bg-white/90 backdrop-blur-md">
-          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+        {/* Top App Bar (Amanda OS Style) */}
+        <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md transition-all">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
             <div className="flex items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/amanda-logo.png"
                 alt="Logo Amanda 1999"
                 className="h-7 w-auto shrink-0 object-contain sm:h-8"
               />
-              <div className="hidden h-6 w-px bg-[#ebe3d9] sm:block" />
-              <div>
-                <h1 className="text-sm font-bold leading-tight text-stone-800 sm:text-base">
-                  Pengadaan Kantor
-                </h1>
-                <p className="text-[11px] text-stone-500">
+              <div className="hidden h-6 w-px bg-zinc-200 sm:block" />
+              <div className="flex flex-col">
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span className="font-semibold tracking-tight text-zinc-950">
+                    Amanda OS
+                  </span>
+                  <span className="font-mono text-zinc-300">/</span>
+                  <span className="inline-flex items-center gap-1 rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-zinc-700">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                    pengadaan-kantor
+                  </span>
+                </div>
+                <p className="hidden text-[11px] text-zinc-500 sm:block">
                   Pengajuan &amp; Tanda Tangan Digital
                 </p>
               </div>
@@ -745,12 +763,12 @@ export default function HomePage() {
 
             <div className="flex items-center gap-2">
               {/* Logged-in User Badge */}
-              <div className="flex items-center gap-1.5 rounded-xl border border-[#e6ddd2] bg-[#faf7f2] px-2.5 py-1.5">
-                <UserIcon className="h-3.5 w-3.5 shrink-0 text-[#8a6550]" />
-                <span className="max-w-[120px] truncate text-xs font-semibold text-stone-700 sm:max-w-none">
+              <div className="flex items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50 px-2.5 py-1.5">
+                <UserIcon className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                <span className="max-w-[120px] truncate text-xs font-semibold text-zinc-800 sm:max-w-none">
                   {currentUser.name}
                 </span>
-                <span className="hidden rounded-md bg-[#efe5da] px-1.5 py-0.5 text-[10px] font-semibold text-[#6d4c3a] md:inline">
+                <span className="hidden rounded bg-zinc-200/70 px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-700 md:inline">
                   {activeRoleLabel}
                 </span>
               </div>
@@ -759,11 +777,10 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={() => setShowWhatsappModal(true)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
-                  currentUser.whatsappNumber
-                    ? "border-[#cfe3d6] bg-[#f3faf5] text-[#2e6646] hover:bg-[#e7f3ec]"
-                    : "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
-                }`}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${currentUser.whatsappNumber
+                  ? "border-[#cfe3d6] bg-[#f3faf5] text-[#2e6646] hover:bg-[#e7f3ec]"
+                  : "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                  }`}
                 title={
                   currentUser.whatsappNumber
                     ? `WhatsApp: ${currentUser.whatsappNumber} (klik untuk ubah)`
@@ -782,7 +799,7 @@ export default function HomePage() {
               {isAdmin && (
                 <Link
                   href="/admin"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#7c5843] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#694836]"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-zinc-800"
                 >
                   <Sliders className="h-3.5 w-3.5" />
                   <span>Panel Admin</span>
@@ -794,7 +811,7 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => setShowForm(true)}
-                  className="hidden items-center gap-1.5 rounded-xl bg-[#7c5843] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#694836] sm:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-zinc-800 sm:inline-flex"
                 >
                   <Plus className="h-4 w-4" />
                   Buat Pengajuan
@@ -805,7 +822,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-1 rounded-xl border border-[#e6ddd2] bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-600 transition hover:bg-rose-50 hover:text-rose-700"
+                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition hover:bg-rose-50 hover:text-rose-700"
                 title="Keluar Akun"
               >
                 <LogOut className="h-3.5 w-3.5" />
@@ -815,7 +832,7 @@ export default function HomePage() {
           </div>
         </header>
 
-        <main className="mx-auto max-w-5xl space-y-5 px-4 pt-5 sm:px-6 lg:px-8">
+        <main className="mx-auto max-w-6xl space-y-5 px-4 pt-5 sm:px-6 lg:px-8">
           {/* Prompt to fill WhatsApp number for notifications */}
           {!currentUser.whatsappNumber && (
             <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -846,13 +863,13 @@ export default function HomePage() {
 
           {/* Role Hint & Personal Wet Signature */}
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-            <div className="flex items-center rounded-2xl border border-[#ebe3d9] bg-[#f6f1ea] px-4 py-3 text-xs leading-relaxed text-[#5c483b] md:col-span-7">
+            <div className="ecosystem-panel flex items-center rounded-xl px-4 py-3 text-xs leading-relaxed text-zinc-600 md:col-span-7">
               {roleHintText}
             </div>
 
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#efe2d5] bg-[#fbf6f0] px-4 py-3 md:col-span-5">
+            <div className="ecosystem-panel flex items-center justify-between gap-3 rounded-xl px-4 py-3 md:col-span-5">
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#e7d8c8] bg-white text-[#8a6550]">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-500">
                   {userSavedSignature ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
@@ -861,14 +878,14 @@ export default function HomePage() {
                       className="max-h-full max-w-full object-contain p-0.5"
                     />
                   ) : (
-                    <Stamp className="h-4.5 w-4.5 text-[#9c7863]" />
+                    <Stamp className="h-4.5 w-4.5 text-zinc-400" />
                   )}
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-stone-800">
+                  <p className="truncate text-xs font-semibold text-zinc-900">
                     TTD Basah • {currentUser.name}
                   </p>
-                  <p className="truncate text-[11px] text-stone-500">
+                  <p className="truncate text-[11px] text-zinc-500">
                     {userSavedSignature
                       ? "Tersimpan & siap dipakai"
                       : "Belum ada TTD tersimpan"}
@@ -878,13 +895,61 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={() => setShowSavedSigModal(true)}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#decbb8] bg-white px-3 py-1.5 text-xs font-semibold text-[#6d4c3a] transition hover:bg-[#f5ede3]"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100"
               >
                 <Upload className="h-3.5 w-3.5" />
                 {userSavedSignature ? "Atur" : "Upload"}
               </button>
             </div>
           </div>
+
+          {/* Unfinished Draft Banner (Pemohon only) */}
+          {isPemohon && savedDraft && (
+            <div className="flex flex-col gap-3 rounded-2xl border border-[#d9c8b6] bg-[#faf5ef] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-2.5 sm:items-center">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#efe5da] text-[#6d4c3a]">
+                  <FileEdit className="h-4 w-4" />
+                </div>
+                <div className="text-xs text-stone-800">
+                  <p className="font-bold">
+                    Draft Surat Belum Selesai:{" "}
+                    <span className="text-[#6d4c3a]">
+                      {savedDraft.title || "(Belum ada perihal)"}
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-stone-500">
+                    No: {savedDraft.requestNumber} • Disimpan{" "}
+                    {formatDateTime(savedDraft.savedAt)}
+                  </p>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearProcurementDraft(currentUser.id);
+                    setSavedDraft(null);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
+                  title="Hapus Draft"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Hapus
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingRequest(null);
+                    setShowForm(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#7c5843] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#694836]"
+                >
+                  <FileEdit className="h-3.5 w-3.5" />
+                  Lanjutkan Draft
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Action Notification Banner (when user action is needed) */}
           {isReviewer && pendingCount > 0 && (
@@ -982,11 +1047,10 @@ export default function HomePage() {
                     key={tab.key}
                     type="button"
                     onClick={() => setReviewerFilter(tab.key)}
-                    className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs font-semibold transition ${
-                      active
-                        ? tab.activeClass
-                        : "border border-[#eae2d8] bg-white text-stone-600 hover:bg-[#faf6f1]"
-                    }`}
+                    className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs font-semibold transition ${active
+                      ? tab.activeClass
+                      : "border border-[#eae2d8] bg-white text-stone-600 hover:bg-[#faf6f1]"
+                      }`}
                   >
                     {tab.key === "ARCHIVE" && (
                       <Archive className="h-3.5 w-3.5 shrink-0" />
@@ -994,9 +1058,8 @@ export default function HomePage() {
                     <span className="truncate">{tab.label}</span>
                     {tab.count > 0 && (
                       <span
-                        className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                          active ? tab.activeBadgeClass : tab.badgeClass
-                        }`}
+                        className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold ${active ? tab.activeBadgeClass : tab.badgeClass
+                          }`}
                       >
                         {tab.count}
                       </span>
@@ -1090,11 +1153,10 @@ export default function HomePage() {
                     key={tab.key}
                     type="button"
                     onClick={() => setFilter(tab.key)}
-                    className={`flex items-center justify-center gap-1 rounded-xl px-2 py-2.5 text-xs font-semibold transition ${
-                      active
-                        ? tab.activeClass
-                        : "border border-[#eae2d8] bg-white text-stone-600 hover:bg-[#faf6f1]"
-                    }`}
+                    className={`flex items-center justify-center gap-1 rounded-xl px-2 py-2.5 text-xs font-semibold transition ${active
+                      ? tab.activeClass
+                      : "border border-[#eae2d8] bg-white text-stone-600 hover:bg-[#faf6f1]"
+                      }`}
                   >
                     {tab.key === "ARCHIVE" && (
                       <Archive className="h-3.5 w-3.5 shrink-0" />
@@ -1102,9 +1164,8 @@ export default function HomePage() {
                     <span className="truncate">{tab.label}</span>
                     {tab.count > 0 && (
                       <span
-                        className={`inline-flex min-w-4.5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                          active ? tab.activeBadgeClass : tab.badgeClass
-                        }`}
+                        className={`inline-flex min-w-4.5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold ${active ? tab.activeBadgeClass : tab.badgeClass
+                          }`}
                       >
                         {tab.count}
                       </span>
@@ -1174,11 +1235,10 @@ export default function HomePage() {
                         {steps.map((step, idx) => (
                           <div
                             key={`${step.label}-${idx}`}
-                            className={`flex-1 min-w-[70px] rounded-lg border px-1.5 py-1 text-center text-[10px] font-semibold truncate ${
-                              step.done
-                                ? "border-[#c5e0d0] bg-[#eef7f1] text-[#2e6646]"
-                                : "border-[#f0eae2] bg-[#faf7f3] text-stone-400"
-                            }`}
+                            className={`flex-1 min-w-[70px] rounded-lg border px-1.5 py-1 text-center text-[10px] font-semibold truncate ${step.done
+                              ? "border-[#c5e0d0] bg-[#eef7f1] text-[#2e6646]"
+                              : "border-[#f0eae2] bg-[#faf7f3] text-stone-400"
+                              }`}
                           >
                             {step.done ? "✓ " : ""}
                             {step.label}
@@ -1227,6 +1287,8 @@ export default function HomePage() {
           onSubmit={handleCreate}
           savedSignatureUrl={userSavedSignature}
           initialRequest={editingRequest}
+          initialDraft={editingRequest ? null : savedDraft}
+          onDraftChange={setSavedDraft}
           adminConfig={adminConfig}
           currentUser={currentUser}
         />
