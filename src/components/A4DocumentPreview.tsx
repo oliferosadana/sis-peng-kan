@@ -212,6 +212,7 @@ function LetterSignatureSlot({
   isDraft = false,
   hideHeading = false,
   isExternal = false,
+  className = "",
 }: {
   heading?: string;
   defaultName: string;
@@ -220,14 +221,15 @@ function LetterSignatureSlot({
   isDraft?: boolean;
   hideHeading?: boolean;
   isExternal?: boolean;
+  className?: string;
 }) {
   return (
-    <div className="flex flex-col items-center text-center">
+    <div className={`flex flex-col items-center text-center ${className}`}>
       {!hideHeading && heading && (
         <p className="text-[11px] font-bold text-slate-900">{heading}</p>
       )}
       <div
-        className={`my-1 flex h-[17mm] w-[42mm] items-center justify-center px-1 ${
+        className={`my-1 flex h-[17mm] w-[38mm] max-w-full items-center justify-center px-1 ${
           isDraft
             ? "rounded border border-dashed border-blue-400 bg-blue-50/40"
             : ""
@@ -288,9 +290,9 @@ function getGridColsFromLayout(layout?: SignatureLayoutMode): number | null {
 
 function getGridClassFromLayout(layout?: SignatureLayoutMode): string | null {
   const cols = getGridColsFromLayout(layout);
-  if (cols === 2) return "grid-cols-2";
-  if (cols === 3) return "grid-cols-3";
-  if (cols === 4) return "grid-cols-4";
+  if (cols === 2) return "w-[45%] min-w-[140px]";
+  if (cols === 3) return "w-[30%] min-w-[130px]";
+  if (cols === 4) return "w-[22%] min-w-[120px]";
   return null;
 }
 
@@ -937,11 +939,10 @@ export function A4Sheet({
 
             {slice.isLast ? (
               customSigGridClass ? (
-                /* Custom Row x Column Signature Grid */
-                <div
-                  className={`mt-4 grid ${customSigGridClass} gap-x-4 gap-y-4 pt-2`}
-                >
+                /* Custom Row x Column Signature Layout (Flexbox space-evenly) */
+                <div className="mt-4 flex flex-wrap items-start justify-evenly gap-x-3 gap-y-4 pt-2">
                   <LetterSignatureSlot
+                    className={customSigGridClass}
                     heading={adminConfig.pemohonConfig.signatureHeading}
                     defaultName={request.requesterName}
                     roleSubtitle={request.division}
@@ -955,6 +956,7 @@ export function A4Sheet({
                     return (
                       <LetterSignatureSlot
                         key={slot.id}
+                        className={customSigGridClass}
                         heading="Mengetahui,"
                         defaultName={slot.defaultName}
                         roleSubtitle={slot.subtitle}
@@ -966,6 +968,7 @@ export function A4Sheet({
                   {externalMengetahui.map((ext) => (
                     <LetterSignatureSlot
                       key={ext.id}
+                      className={customSigGridClass}
                       heading="Mengetahui,"
                       isExternal
                       defaultName={ext.name}
@@ -973,6 +976,7 @@ export function A4Sheet({
                     />
                   ))}
                   <LetterSignatureSlot
+                    className={customSigGridClass}
                     heading={adminConfig.areaManagerConfig.signatureHeading}
                     defaultName={adminConfig.areaManagerConfig.defaultName}
                     roleSubtitle={adminConfig.areaManagerConfig.letterSubtitle}
@@ -982,6 +986,7 @@ export function A4Sheet({
                   {externalMenyetujui.map((ext) => (
                     <LetterSignatureSlot
                       key={ext.id}
+                      className={customSigGridClass}
                       heading={adminConfig.areaManagerConfig.signatureHeading}
                       isExternal
                       defaultName={ext.name}
@@ -991,7 +996,7 @@ export function A4Sheet({
                 </div>
               ) : (
                 /* Grouped Signature Block (1 heading per category: Diajukan Oleh, Mengetahui, Menyetujui) */
-                <div className="mt-4 flex flex-wrap items-start justify-around gap-x-6 gap-y-4 pt-2">
+                <div className="mt-4 flex flex-wrap items-start justify-evenly gap-x-4 gap-y-4 pt-2">
                   {/* 1. Pemohon */}
                   <div className="flex flex-col items-center text-center">
                     <p className="text-[11px] font-bold text-slate-900">
@@ -1011,7 +1016,7 @@ export function A4Sheet({
                       <p className="text-[11px] font-bold text-slate-900">
                         Mengetahui,
                       </p>
-                      <div className="flex flex-wrap items-start justify-center gap-x-6 gap-y-3">
+                      <div className="flex flex-wrap items-start justify-evenly gap-x-4 gap-y-3">
                         {mengetahuiSlots.map((slot) => {
                           const resolved = getSignatureForRole(
                             slot.id,
@@ -1046,7 +1051,7 @@ export function A4Sheet({
                     <p className="text-[11px] font-bold text-slate-900">
                       {adminConfig.areaManagerConfig.signatureHeading}
                     </p>
-                    <div className="flex flex-wrap items-start justify-center gap-x-6 gap-y-3">
+                    <div className="flex flex-wrap items-start justify-evenly gap-x-4 gap-y-3">
                       <LetterSignatureSlot
                         hideHeading
                         defaultName={adminConfig.areaManagerConfig.defaultName}
