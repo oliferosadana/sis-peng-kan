@@ -1243,39 +1243,41 @@ export default function ProcurementForm({
                       <p className="font-bold">
                         {adminConfig.pemohonConfig.signatureHeading}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => setShowSignatureModal(true)}
-                        className={`relative z-10 mt-1 flex w-44 items-end justify-center rounded border border-dashed transition ${
-                          signatureUrl
-                            ? "-mb-4 h-[74px] border-transparent hover:border-[#c7b39f] hover:bg-amber-50/30"
-                            : "my-1.5 h-16 items-center border-[#c7b39f] bg-amber-50/40 hover:bg-amber-50"
-                        }`}
-                        title="Klik untuk tanda tangan"
-                      >
-                        {signatureUrl ? (
-                          /* eslint-disable-next-line @next/next/no-img-element */
-                          <img
-                            src={signatureUrl}
-                            alt="TTD Pemohon"
-                            className="max-h-[70px] max-w-full object-contain mix-blend-multiply"
-                          />
-                        ) : (
-                          <span className="font-sans text-[10px] font-semibold text-[#7c5843]">
-                            + Klik untuk Tanda Tangan
-                          </span>
-                        )}
-                      </button>
-                      <input
-                        type="text"
-                        value={requesterName}
-                        onChange={(e) => setRequesterName(e.target.value)}
-                        aria-label="Nama Pemohon"
-                        className="relative z-0 w-40 rounded bg-transparent text-center font-bold underline underline-offset-2 outline-none hover:bg-amber-50/60 focus:bg-amber-50/80"
-                      />
-                      <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
-                        {division}
-                      </p>
+                      <div className="relative mt-1 flex flex-col items-center pt-16">
+                        <button
+                          type="button"
+                          onClick={() => setShowSignatureModal(true)}
+                          className={`absolute top-0 left-1/2 z-10 flex w-44 -translate-x-1/2 items-end justify-center rounded border border-dashed transition ${
+                            signatureUrl
+                              ? "h-[78px] border-transparent hover:border-[#c7b39f] hover:bg-amber-50/30"
+                              : "h-14 items-center border-[#c7b39f] bg-amber-50/40 hover:bg-amber-50"
+                          }`}
+                          title="Klik untuk tanda tangan"
+                        >
+                          {signatureUrl ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={signatureUrl}
+                              alt="TTD Pemohon"
+                              className="max-h-[74px] max-w-full object-contain mix-blend-multiply"
+                            />
+                          ) : (
+                            <span className="font-sans text-[10px] font-semibold text-[#7c5843]">
+                              + Klik untuk Tanda Tangan
+                            </span>
+                          )}
+                        </button>
+                        <input
+                          type="text"
+                          value={requesterName}
+                          onChange={(e) => setRequesterName(e.target.value)}
+                          aria-label="Nama Pemohon"
+                          className="relative z-0 w-40 rounded bg-transparent text-center font-bold underline underline-offset-2 outline-none hover:bg-amber-50/60 focus:bg-amber-50/80"
+                        />
+                        <p className="relative z-0 mt-0.5 text-[10px] font-semibold text-slate-700">
+                          {division}
+                        </p>
+                      </div>
                     </div>
 
                     {/* 2. Mengetahui Group (Single Heading) */}
@@ -1286,9 +1288,9 @@ export default function ProcurementForm({
                           {selectedMengetahui.map((slot) => (
                             <div
                               key={slot.id}
-                              className="flex flex-col items-center text-center"
+                              className="relative mt-1 flex flex-col items-center pt-16 text-center"
                             >
-                              <div className="my-1.5 flex h-16 w-40 items-center justify-center">
+                              <div className="pointer-events-none absolute top-0 left-1/2 flex h-14 w-40 -translate-x-1/2 items-center justify-center">
                                 <span className="font-sans text-[10px] italic text-slate-400">
                                   (Menunggu TTD)
                                 </span>
@@ -1304,9 +1306,9 @@ export default function ProcurementForm({
                           {externalMengetahui.map((ext) => (
                             <div
                               key={ext.id}
-                              className="flex flex-col items-center text-center"
+                              className="relative mt-1 flex flex-col items-center pt-16 text-center"
                             >
-                              <div className="my-1.5 flex h-16 w-40 items-center justify-center">
+                              <div className="pointer-events-none absolute top-0 left-1/2 flex h-14 w-40 -translate-x-1/2 items-center justify-center">
                                 <span className="font-sans text-[9.5px] italic text-slate-400">
                                   (Eksternal / TTD Basah)
                                 </span>
@@ -1329,8 +1331,8 @@ export default function ProcurementForm({
                         {adminConfig.areaManagerConfig.signatureHeading}
                       </p>
                       <div className="flex flex-wrap items-start justify-center gap-x-6 gap-y-3">
-                        <div className="flex flex-col items-center text-center">
-                          <div className="my-1.5 flex h-16 w-40 items-center justify-center">
+                        <div className="relative mt-1 flex flex-col items-center pt-16 text-center">
+                          <div className="pointer-events-none absolute top-0 left-1/2 flex h-14 w-40 -translate-x-1/2 items-center justify-center">
                             <span className="font-sans text-[10px] italic text-slate-400">
                               (Menunggu Persetujuan)
                             </span>
@@ -1345,9 +1347,9 @@ export default function ProcurementForm({
                         {externalMenyetujui.map((ext) => (
                           <div
                             key={ext.id}
-                            className="flex flex-col items-center text-center"
+                            className="relative mt-1 flex flex-col items-center pt-16 text-center"
                           >
-                            <div className="my-1.5 flex h-16 w-40 items-center justify-center">
+                            <div className="pointer-events-none absolute top-0 left-1/2 flex h-14 w-40 -translate-x-1/2 items-center justify-center">
                               <span className="font-sans text-[9.5px] italic text-slate-400">
                                 (Eksternal / TTD Basah)
                               </span>

@@ -225,35 +225,39 @@ function LetterSignatureSlot({
       {!hideHeading && heading && (
         <p className="text-[11px] font-bold text-slate-900">{heading}</p>
       )}
-      <div
-        className={`pointer-events-none relative z-10 mt-1 -mb-[5mm] flex h-[21mm] w-[44mm] items-end justify-center px-1 ${
-          isDraft
-            ? "rounded border border-dashed border-blue-400 bg-blue-50/40"
-            : ""
-        }`}
-      >
-        {signature && signature.dataUrl ? (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img
-            src={signature.dataUrl}
-            alt={`TTD ${roleSubtitle}`}
-            className="max-h-full max-w-full object-contain mix-blend-multiply"
-          />
-        ) : (
-          <span className="pb-4 text-[9px] italic text-slate-300">
-            {isExternal ? "" : "(Belum TTD)"}
-          </span>
+      <div className="relative mt-1 flex flex-col items-center pt-[16mm]">
+        <div
+          className={`pointer-events-none absolute top-0 left-1/2 z-10 flex h-[21mm] w-[44mm] -translate-x-1/2 items-end justify-center px-1 ${
+            isDraft
+              ? "rounded border border-dashed border-blue-400 bg-blue-50/40"
+              : ""
+          }`}
+        >
+          {signature && signature.dataUrl ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={signature.dataUrl}
+              alt={`TTD ${roleSubtitle}`}
+              className="max-h-full max-w-full object-contain mix-blend-multiply"
+            />
+          ) : (
+            <span className="pb-5 text-[9px] italic text-slate-300">
+              {isExternal ? "" : "(Belum TTD)"}
+            </span>
+          )}
+        </div>
+        <p className="relative z-0 text-[11px] font-bold underline text-slate-900">
+          {signature ? signature.signerName : defaultName}
+        </p>
+        <p className="relative z-0 text-[10.5px] text-slate-800">
+          {roleSubtitle}
+        </p>
+        {signature?.signedAt && (
+          <p className="relative z-0 mt-0.5 font-sans text-[8.5px] text-slate-500/70">
+            {formatDateTime(signature.signedAt)}
+          </p>
         )}
       </div>
-      <p className="relative z-0 text-[11px] font-bold underline text-slate-900">
-        {signature ? signature.signerName : defaultName}
-      </p>
-      <p className="text-[10.5px] text-slate-800">{roleSubtitle}</p>
-      {signature?.signedAt && (
-        <p className="mt-0.5 font-sans text-[8.5px] text-slate-500/70">
-          {formatDateTime(signature.signedAt)}
-        </p>
-      )}
     </div>
   );
 }
