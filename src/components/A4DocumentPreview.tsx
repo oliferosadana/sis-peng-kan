@@ -226,7 +226,7 @@ function LetterSignatureSlot({
         <p className="text-[11px] font-bold text-slate-900">{heading}</p>
       )}
       <div
-        className={`my-1 flex h-[17mm] w-[42mm] items-center justify-center px-1 ${
+        className={`pointer-events-none relative z-10 mt-1 -mb-[5mm] flex h-[21mm] w-[44mm] items-end justify-center px-1 ${
           isDraft
             ? "rounded border border-dashed border-blue-400 bg-blue-50/40"
             : ""
@@ -237,15 +237,15 @@ function LetterSignatureSlot({
           <img
             src={signature.dataUrl}
             alt={`TTD ${roleSubtitle}`}
-            className="max-h-full max-w-full object-contain"
+            className="max-h-full max-w-full object-contain mix-blend-multiply"
           />
         ) : (
-          <span className="text-[9px] italic text-slate-300">
+          <span className="pb-4 text-[9px] italic text-slate-300">
             {isExternal ? "" : "(Belum TTD)"}
           </span>
         )}
       </div>
-      <p className="text-[11px] font-bold underline text-slate-900">
+      <p className="relative z-0 text-[11px] font-bold underline text-slate-900">
         {signature ? signature.signerName : defaultName}
       </p>
       <p className="text-[10.5px] text-slate-800">{roleSubtitle}</p>

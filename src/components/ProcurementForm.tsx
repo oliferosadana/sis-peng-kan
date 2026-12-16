@@ -1246,7 +1246,11 @@ export default function ProcurementForm({
                       <button
                         type="button"
                         onClick={() => setShowSignatureModal(true)}
-                        className="my-1.5 flex h-16 w-40 items-center justify-center rounded border border-dashed border-[#c7b39f] bg-amber-50/40 transition hover:bg-amber-50"
+                        className={`relative z-10 mt-1 flex w-44 items-end justify-center rounded border border-dashed transition ${
+                          signatureUrl
+                            ? "-mb-4 h-[74px] border-transparent hover:border-[#c7b39f] hover:bg-amber-50/30"
+                            : "my-1.5 h-16 items-center border-[#c7b39f] bg-amber-50/40 hover:bg-amber-50"
+                        }`}
                         title="Klik untuk tanda tangan"
                       >
                         {signatureUrl ? (
@@ -1254,7 +1258,7 @@ export default function ProcurementForm({
                           <img
                             src={signatureUrl}
                             alt="TTD Pemohon"
-                            className="max-h-14 max-w-full object-contain"
+                            className="max-h-[70px] max-w-full object-contain mix-blend-multiply"
                           />
                         ) : (
                           <span className="font-sans text-[10px] font-semibold text-[#7c5843]">
@@ -1267,7 +1271,7 @@ export default function ProcurementForm({
                         value={requesterName}
                         onChange={(e) => setRequesterName(e.target.value)}
                         aria-label="Nama Pemohon"
-                        className="w-40 rounded bg-transparent text-center font-bold underline underline-offset-2 outline-none hover:bg-amber-50/60 focus:bg-amber-50/80"
+                        className="relative z-0 w-40 rounded bg-transparent text-center font-bold underline underline-offset-2 outline-none hover:bg-amber-50/60 focus:bg-amber-50/80"
                       />
                       <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
                         {division}
