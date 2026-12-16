@@ -10,6 +10,7 @@ import {
   UserRole,
 } from "@/types/procurement";
 import { formatDateTime, formatLongDate, formatRupiah } from "@/lib/format";
+import { hasRichHtml, sanitizeRichHtml, stripHtmlToText } from "@/lib/richText";
 import {
   AdminConfig,
   AREA_MANAGER_ROLE_ID,
@@ -276,14 +277,14 @@ function paginateLetterPages(request: ProcurementRequest): LetterPageSlice[] {
     Array.from({ length: minRows }, (_, idx) => request.items[idx] ?? null);
 
   const introText =
-    request.introParagraph ||
+    stripHtmlToText(request.introParagraph) ||
     `Sehubungan dengan ${request.title}, kami mengajukan dana sebesar Rp 000.000.000 untuk ${request.purpose}.`;
   const introLines = Math.max(2, Math.ceil(introText.length / 80));
   const firstPageHeaderHeight = 220 + introLines * 18 + 44;
   const continuationHeaderHeight = 24 + 44;
 
   const closingText =
-    request.closingParagraph ||
+    stripHtmlToText(request.closingParagraph) ||
     `Demikian pengajuan dana ini kami sampaikan. Kami mohon persetujuan Bapak agar ${request.title} dapat diproses. Atas perhatian dan persetujuannya, kami mengucapkan terima kasih.`;
   const closingLines = Math.max(2, Math.ceil(closingText.length / 82));
 
@@ -512,9 +513,18 @@ export function A4Sheet({
                       {request.openingGreeting || "Dengan Hormat,"}
                     </p>
                     {request.introParagraph ? (
-                      <p className="whitespace-pre-line indent-8 text-justify">
-                        {request.introParagraph}
-                      </p>
+                      hasRichHtml(request.introParagraph) ? (
+                        <div
+                          className="text-justify [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6"
+                          dangerouslySetInnerHTML={{
+                            __html: sanitizeRichHtml(request.introParagraph),
+                          }}
+                        />
+                      ) : (
+                        <p className="whitespace-pre-line indent-8 text-justify">
+                          {request.introParagraph}
+                        </p>
+                      )
                     ) : (
                       <p className="indent-8 text-justify">
                         Sehubungan dengan{" "}
@@ -654,9 +664,18 @@ export function A4Sheet({
               {/* Closing Paragraph */}
               {slice.isLast &&
                 (request.closingParagraph ? (
-                  <p className="whitespace-pre-line pt-1 text-justify">
-                    {request.closingParagraph}
-                  </p>
+                  hasRichHtml(request.closingParagraph) ? (
+                    <div
+                      className="pt-1 text-justify [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6"
+                      dangerouslySetInnerHTML={{
+                        __html: sanitizeRichHtml(request.closingParagraph),
+                      }}
+                    />
+                  ) : (
+                    <p className="whitespace-pre-line pt-1 text-justify">
+                      {request.closingParagraph}
+                    </p>
+                  )
                 ) : (
                   <p className="pt-1 text-justify">
                     Demikian pengajuan dana ini kami sampaikan. Kami mohon

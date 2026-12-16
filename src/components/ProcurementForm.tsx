@@ -1,17 +1,40 @@
 "use client";
 
-import React, { useState, useCallback } from "react";
-import { Plus, Trash2, X, Send, Eye, EyeOff, Check } from "lucide-react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
+import {
+  Plus,
+  Trash2,
+  X,
+  Send,
+  Eye,
+  EyeOff,
+  Check,
+  Bold,
+  Italic,
+  Underline,
+  List,
+  ListOrdered,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  AlignJustify,
+  Users,
+  Paperclip,
+  PenTool,
+  FileText,
+  SlidersHorizontal,
+} from "lucide-react";
 import SignaturePad from "./SignaturePad";
 import AttachmentUploader from "./AttachmentUploader";
 import { ScaledA4Preview } from "./A4DocumentPreview";
+import RichTextEditable from "./RichTextEditable";
 import {
   AttachmentItem,
   MengetahuiSlot,
   ProcurementItem,
   ProcurementRequest,
 } from "@/types/procurement";
-import { formatRupiah } from "@/lib/format";
+import { formatLongDate, formatRupiah } from "@/lib/format";
 import {
   AdminConfig,
   DEFAULT_ADMIN_CONFIG,
@@ -19,6 +42,7 @@ import {
   PEMOHON_ROLE_ID,
 } from "@/lib/adminConfig";
 import { UserAccount } from "@/lib/userAccounts";
+import { stripHtmlToText } from "@/lib/richText";
 
 interface ProcurementFormProps {
   onClose: () => void;
@@ -28,6 +52,8 @@ interface ProcurementFormProps {
   adminConfig?: AdminConfig;
   currentUser?: UserAccount | null;
 }
+
+const A4_WIDTH_PX = 794;
 
 function toInputDate(iso?: string): string {
   const date = iso ? new Date(iso) : new Date();
@@ -50,6 +76,7 @@ export default function ProcurementForm({
       ? adminConfig.divisions
       : DEFAULT_ADMIN_CONFIG.divisions;
 
+  const [editorMode, setEditorMode] = useState<"word" | "form">("word");
   const [requestNumber, setRequestNumber] = useState(
     () =>
       initialRequest?.requestNumber ||
@@ -114,13 +141,53 @@ export default function ProcurementForm({
   const [attachments, setAttachments] = useState<AttachmentItem[]>(
     () => initialRequest?.attachments ?? []
   );
-  const [signatureUrl, setSignatureUrl] = useState<string | null>(null);
+  const [signatureUrl, setSignatureUrl] = useState<string | null>(
+    savedSignatureUrl ?? null
+  );
   const [showA4Preview, setShowA4Preview] = useState(false);
+  const [showSignersModal, setShowSignersModal] = useState(false);
+  const [showAttachmentsModal, setShowAttachmentsModal] = useState(false);
+  const [showSignatureModal, setShowSignatureModal] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Responsive scaling for A4 Word sheet
+  const workspaceRef = useRef<HTMLDivElement | null>(null);
+  const [paperScale, setPaperScale] = useState(1);
+
+  useEffect(() => {
+    if (editorMode !== "word") return;
+    const el = workspaceRef.current;
+    if (!el) return;
+
+    const updateScale = () => {
+      const padding = window.innerWidth < 640 ? 16 : 48;
+      const available = el.clientWidth - padding;
+      if (available > 0) {
+        setPaperScale(Math.min(1, available / A4_WIDTH_PX));
+      }
+    };
+
+    updateScale();
+    const observer = new ResizeObserver(updateScale);
+    observer.observe(el);
+    window.addEventListener("resize", updateScale);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateScale);
+    };
+  }, [editorMode]);
 
   const handleSignatureChange = useCallback((url: string | null) => {
     setSignatureUrl(url);
   }, []);
+
+  const execWordFormat = (command: string) => {
+    try {
+      document.execCommand(command, false);
+    } catch {
+      // ignore if unsupported
+    }
+  };
 
   const toggleMengetahui = (id: string) => {
     setSelectedMengetahuiIds((prev) =>
@@ -197,8 +264,12 @@ export default function ProcurementForm({
         purpose.trim() || "mendukung kelancaran operasional dan promosi",
       showPurposeInTable,
       openingGreeting: openingGreeting.trim() || "Dengan Hormat,",
-      introParagraph: introParagraph.trim() || undefined,
-      closingParagraph: closingParagraph.trim() || undefined,
+      introParagraph: stripHtmlToText(introParagraph)
+        ? introParagraph
+        : undefined,
+      closingParagraph: stripHtmlToText(closingParagraph)
+        ? closingParagraph
+        : undefined,
       items:
         validItems.length > 0
           ? validItems
@@ -228,8 +299,7 @@ export default function ProcurementForm({
     };
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitForm = () => {
     setError(null);
 
     if (!requestNumber.trim()) {
@@ -238,24 +308,814 @@ export default function ProcurementForm({
     }
 
     if (!requesterName.trim() || !title.trim()) {
-      setError("Nama pemohon dan perihal pengajuan wajib diisi.");
+      setError("Nama pemohon dan perihal pengajuan wajib diisi di surat.");
       return;
     }
 
     const validItems = items.filter((i) => i.name.trim() && i.quantity > 0);
     if (validItems.length === 0) {
-      setError("Minimal isi 1 barang/jasa yang diajukan.");
+      setError("Minimal isi 1 barang/jasa pada tabel pengajuan.");
       return;
     }
 
     if (!signatureUrl) {
-      setError("Silakan bubuhkan tanda tangan digital Anda terlebih dahulu.");
+      setError("Silakan bubuhkan tanda tangan Pemohon pada bagian bawah surat.");
+      if (editorMode === "word") setShowSignatureModal(true);
       return;
     }
 
     onSubmit(buildRequestObject(signatureUrl));
   };
 
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitForm();
+  };
+
+  const selectedMengetahui = buildMengetahuiSlots();
+  const totalSigners = 2 + selectedMengetahui.length;
+  const signatureGridCols = totalSigners >= 5 ? "grid-cols-3" : "grid-cols-2";
+
+  const minRows = Math.max(3, items.length);
+  const displayRows = Array.from(
+    { length: minRows },
+    (_, idx) => items[idx] ?? null
+  );
+
+  // ============================================================================
+  // MODE 1: WORD-LIKE DIRECT A4 DOCUMENT EDITOR
+  // ============================================================================
+  if (editorMode === "word") {
+    return (
+      <div className="fixed inset-0 z-50 flex flex-col bg-[#e7e2da]">
+        {/* Top Word Header Bar */}
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#d8cfc2] bg-white px-3 py-2.5 shadow-xs sm:px-5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#7c5843] text-white">
+              <FileText className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-xs font-bold text-stone-800 sm:text-sm">
+                {initialRequest
+                  ? "Perbaiki Surat Pengajuan"
+                  : "Editor Surat Pengajuan (Mode Word)"}
+              </h2>
+              <p className="hidden text-[11px] text-stone-500 sm:block">
+                Ketik &amp; format langsung di atas kertas A4, lalu pilih penanda
+                tangan
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {/* Switch between Word Mode & Classic Form */}
+            <button
+              type="button"
+              onClick={() => setEditorMode("form")}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#e2d9cd] bg-[#faf7f2] px-2.5 py-1.5 text-[11px] font-semibold text-stone-700 hover:bg-[#f2ece4]"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Mode Form Cepat</span>
+              <span className="sm:hidden">Form</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-600 hover:bg-stone-50"
+            >
+              Batal
+            </button>
+
+            <button
+              type="button"
+              onClick={submitForm}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#7c5843] px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-[#694836]"
+            >
+              <Send className="h-3.5 w-3.5" />
+              Kirim Pengajuan
+            </button>
+          </div>
+        </header>
+
+        {/* Word Formatting & Document Ribbon */}
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-[#d8cfc2] bg-[#faf8f5] px-3 py-2 text-xs sm:px-5">
+          {/* Rich Text Formatting Tools */}
+          <div className="flex items-center gap-0.5 rounded-lg border border-[#e2d9cd] bg-white p-0.5">
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                execWordFormat("bold");
+              }}
+              className="rounded p-1.5 text-stone-700 hover:bg-stone-100"
+              title="Tebal (Bold)"
+            >
+              <Bold className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                execWordFormat("italic");
+              }}
+              className="rounded p-1.5 text-stone-700 hover:bg-stone-100"
+              title="Miring (Italic)"
+            >
+              <Italic className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                execWordFormat("underline");
+              }}
+              className="rounded p-1.5 text-stone-700 hover:bg-stone-100"
+              title="Garis Bawah (Underline)"
+            >
+              <Underline className="h-3.5 w-3.5" />
+            </button>
+            <div className="mx-0.5 h-4 w-px bg-stone-200" />
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                execWordFormat("insertUnorderedList");
+              }}
+              className="rounded p-1.5 text-stone-700 hover:bg-stone-100"
+              title="Bullet List"
+            >
+              <List className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                execWordFormat("insertOrderedList");
+              }}
+              className="rounded p-1.5 text-stone-700 hover:bg-stone-100"
+              title="Numbered List"
+            >
+              <ListOrdered className="h-3.5 w-3.5" />
+            </button>
+            <div className="mx-0.5 h-4 w-px bg-stone-200" />
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                execWordFormat("justifyLeft");
+              }}
+              className="rounded p-1.5 text-stone-700 hover:bg-stone-100"
+              title="Rata Kiri"
+            >
+              <AlignLeft className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                execWordFormat("justifyCenter");
+              }}
+              className="rounded p-1.5 text-stone-700 hover:bg-stone-100"
+              title="Rata Tengah"
+            >
+              <AlignCenter className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                execWordFormat("justifyRight");
+              }}
+              className="rounded p-1.5 text-stone-700 hover:bg-stone-100"
+              title="Rata Kanan"
+            >
+              <AlignRight className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                execWordFormat("justifyFull");
+              }}
+              className="rounded p-1.5 text-stone-700 hover:bg-stone-100"
+              title="Rata Kanan-Kiri (Justify)"
+            >
+              <AlignJustify className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* Division Selector */}
+          <select
+            value={division}
+            onChange={(e) => setDivision(e.target.value)}
+            aria-label="Divisi Pemohon"
+            className="rounded-lg border border-[#e2d9cd] bg-white px-2.5 py-1.5 text-[11px] font-medium text-stone-700 outline-none focus:border-[#7c5843]"
+          >
+            {divisions.map((div) => (
+              <option key={div} value={div}>
+                Divisi: {div}
+              </option>
+            ))}
+          </select>
+
+          {/* Signers Picker */}
+          <button
+            type="button"
+            onClick={() => setShowSignersModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6c7b8] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5c3e2e] hover:bg-[#f7f2ec]"
+          >
+            <Users className="h-3.5 w-3.5 text-[#7c5843]" />
+            Penanda Tangan ({selectedMengetahui.length} Mengetahui)
+          </button>
+
+          {/* Attachments Picker */}
+          <button
+            type="button"
+            onClick={() => setShowAttachmentsModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6c7b8] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-stone-700 hover:bg-[#f7f2ec]"
+          >
+            <Paperclip className="h-3.5 w-3.5 text-[#7c5843]" />
+            Lampiran ({attachments.length})
+          </button>
+
+          {/* Pemohon Signature Trigger */}
+          <button
+            type="button"
+            onClick={() => setShowSignatureModal(true)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${
+              signatureUrl
+                ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                : "border-amber-300 bg-amber-50 text-amber-800"
+            }`}
+          >
+            <PenTool className="h-3.5 w-3.5" />
+            {signatureUrl ? "TTD Pemohon ✓" : "Bubuhkan TTD"}
+          </button>
+
+          {/* Toggle Purpose Column */}
+          <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#e2d9cd] bg-white px-2.5 py-1.5 text-[11px] font-medium text-stone-700">
+            <input
+              type="checkbox"
+              checked={showPurposeInTable}
+              onChange={(e) => setShowPurposeInTable(e.target.checked)}
+              className="h-3.5 w-3.5 accent-[#7c5843]"
+            />
+            Kolom Latar Belakang
+          </label>
+        </div>
+
+        {error && (
+          <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-center text-xs font-semibold text-rose-700">
+            {error}
+          </div>
+        )}
+
+        {/* Scrollable A4 Paper Workspace */}
+        <div
+          ref={workspaceRef}
+          className="flex-1 overflow-y-auto overflow-x-hidden p-2 sm:p-6"
+        >
+          <div
+            className="mx-auto"
+            style={{ width: `${Math.round(A4_WIDTH_PX * paperScale)}px` }}
+          >
+            <div
+              className="origin-top-left"
+              style={{
+                width: `${A4_WIDTH_PX}px`,
+                transform: `scale(${paperScale})`,
+              }}
+            >
+              {/* Editable A4 Paper Sheet */}
+              <div
+                className="relative min-h-[297mm] w-[210mm] bg-white shadow-2xl"
+                style={{ fontFamily: '"Times New Roman", Times, Georgia, serif' }}
+              >
+                {/* Full-bleed Amanda Letterhead */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={adminConfig.letterheadDataUrl || "/images/kop-surat-a4.jpg"}
+                  alt="Kop Surat"
+                  className="pointer-events-none absolute inset-0 h-full w-full object-fill select-none"
+                />
+
+                {/* Editable Document Content */}
+                <div className="relative z-10 flex min-h-[297mm] flex-col justify-between px-[16mm] pt-[50mm] pb-[22mm] text-[11.5px] leading-relaxed text-slate-900">
+                  <div className="space-y-4">
+                    {/* Top Right Date & City + Letter Metadata */}
+                    <div className="space-y-0.5 font-bold">
+                      <div className="flex items-center justify-end gap-1 text-right">
+                        <input
+                          type="text"
+                          value={city}
+                          onChange={(e) => setCity(e.target.value)}
+                          aria-label="Kota"
+                          className="w-28 rounded bg-transparent px-1 text-right font-bold outline-none hover:bg-amber-50/60 focus:bg-amber-50/80 focus:ring-1 focus:ring-amber-400"
+                        />
+                        <span>,</span>
+                        <input
+                          type="date"
+                          value={letterDate}
+                          onChange={(e) => setLetterDate(e.target.value)}
+                          aria-label="Tanggal Surat"
+                          className="rounded bg-transparent px-1 font-bold outline-none hover:bg-amber-50/60 focus:bg-amber-50/80 focus:ring-1 focus:ring-amber-400"
+                        />
+                        <span className="text-[10px] font-normal text-slate-400">
+                          ({formatLongDate(letterDate ? new Date(`${letterDate}T09:00:00`).toISOString() : new Date().toISOString())})
+                        </span>
+                      </div>
+
+                      <div className="mt-1 grid grid-cols-[68px_10px_1fr] items-center">
+                        <span>No</span>
+                        <span>:</span>
+                        <input
+                          type="text"
+                          value={requestNumber}
+                          onChange={(e) => setRequestNumber(e.target.value)}
+                          placeholder="Nomor surat..."
+                          className="w-full rounded bg-transparent px-1 font-bold outline-none hover:bg-amber-50/60 focus:bg-amber-50/80 focus:ring-1 focus:ring-amber-400"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-[68px_10px_1fr] items-center">
+                        <span>Perihal</span>
+                        <span>:</span>
+                        <input
+                          type="text"
+                          value={title}
+                          onChange={(e) => setTitle(e.target.value)}
+                          placeholder="Ketik perihal pengajuan di sini (wajib)..."
+                          className="w-full rounded bg-amber-50/40 px-1 font-bold placeholder:font-normal placeholder:italic placeholder:text-slate-400 outline-none hover:bg-amber-50/70 focus:bg-amber-50/90 focus:ring-1 focus:ring-amber-400"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-[68px_10px_1fr] items-center">
+                        <span>Lampiran</span>
+                        <span>:</span>
+                        <button
+                          type="button"
+                          onClick={() => setShowAttachmentsModal(true)}
+                          className="text-left underline decoration-dotted underline-offset-2 hover:text-[#7c5843]"
+                        >
+                          {attachments.length > 0
+                            ? `${attachments.length} file terlampir (klik untuk ubah)`
+                            : "- (klik untuk tambah lampiran)"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Recipient */}
+                    <div className="pt-1 leading-snug">
+                      <p className="font-bold">Kepada Yth,</p>
+                      <input
+                        type="text"
+                        value={recipientName}
+                        onChange={(e) => setRecipientName(e.target.value)}
+                        placeholder="Nama Penerima"
+                        className="block w-full rounded bg-transparent px-1 font-bold italic outline-none hover:bg-amber-50/60 focus:bg-amber-50/80 focus:ring-1 focus:ring-amber-400"
+                      />
+                      <input
+                        type="text"
+                        value={recipientTitle}
+                        onChange={(e) => setRecipientTitle(e.target.value)}
+                        placeholder="Jabatan Penerima"
+                        className="block w-full rounded bg-transparent px-1 outline-none hover:bg-amber-50/60 focus:bg-amber-50/80 focus:ring-1 focus:ring-amber-400"
+                      />
+                      <p className="font-bold">Di tempat,</p>
+                    </div>
+
+                    {/* Opening Greeting + Word Rich Text Paragraph */}
+                    <div className="space-y-1.5 pt-1">
+                      <input
+                        type="text"
+                        value={openingGreeting}
+                        onChange={(e) => setOpeningGreeting(e.target.value)}
+                        className="block w-full rounded bg-transparent px-1 font-bold outline-none hover:bg-amber-50/60 focus:bg-amber-50/80 focus:ring-1 focus:ring-amber-400"
+                      />
+                      <RichTextEditable
+                        value={introParagraph}
+                        onChange={setIntroParagraph}
+                        placeholder="Ketik paragraf pembuka surat di sini (bisa pakai Bold/Italic/List dari toolbar atas) — atau biarkan kosong untuk teks otomatis..."
+                        className="text-justify"
+                      />
+                    </div>
+
+                    {/* Editable A4 Table */}
+                    <div>
+                      <table className="w-full border-collapse bg-white/85 text-[11px]">
+                        <thead>
+                          <tr className="font-bold text-slate-900">
+                            <th className="w-8 border border-slate-800 px-1.5 py-2 text-center">
+                              NO
+                            </th>
+                            <th className="border border-slate-800 px-2 py-2 text-center">
+                              Deskripsi
+                            </th>
+                            <th className="w-24 border border-slate-800 px-1.5 py-2 text-center">
+                              QTY / SATUAN
+                            </th>
+                            <th className="w-24 border border-slate-800 px-1.5 py-2 text-center">
+                              HARGA (Rp)
+                            </th>
+                            <th className="w-24 border border-slate-800 px-1.5 py-2 text-center">
+                              TOTAL
+                              <br />
+                              HARGA
+                            </th>
+                            {showPurposeInTable && (
+                              <th className="w-44 border border-slate-800 px-2 py-2 text-center">
+                                LATAR BELAKANG
+                                <br />
+                                PENGAJUAN
+                              </th>
+                            )}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {displayRows.map((item, idx) => (
+                            <tr key={item ? item.id : `pad-${idx}`}>
+                              <td className="border border-slate-800 px-1 py-1 text-center font-bold">
+                                <div className="flex items-center justify-center gap-0.5">
+                                  <span>{idx + 1}</span>
+                                  {item && items.length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => removeItem(item.id)}
+                                      className="ml-0.5 text-rose-500 hover:text-rose-700"
+                                      title="Hapus baris"
+                                    >
+                                      ×
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="border border-slate-800 p-1 align-top">
+                                {item ? (
+                                  <input
+                                    type="text"
+                                    value={item.name}
+                                    onChange={(e) =>
+                                      updateItem(
+                                        item.id,
+                                        "name",
+                                        e.target.value
+                                      )
+                                    }
+                                    placeholder="Nama barang / jasa..."
+                                    className="w-full rounded bg-amber-50/30 px-1 py-0.5 outline-none focus:bg-amber-50/80"
+                                  />
+                                ) : (
+                                  <span className="text-slate-300">-</span>
+                                )}
+                              </td>
+                              <td className="border border-slate-800 p-1 text-center font-bold align-top">
+                                {item ? (
+                                  <div className="flex items-center gap-1">
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      value={item.quantity}
+                                      onChange={(e) =>
+                                        updateItem(
+                                          item.id,
+                                          "quantity",
+                                          Math.max(1, Number(e.target.value))
+                                        )
+                                      }
+                                      className="w-10 rounded bg-amber-50/30 px-1 py-0.5 text-center outline-none focus:bg-amber-50/80"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={item.unit}
+                                      onChange={(e) =>
+                                        updateItem(
+                                          item.id,
+                                          "unit",
+                                          e.target.value
+                                        )
+                                      }
+                                      className="w-12 rounded bg-amber-50/30 px-1 py-0.5 text-center font-normal outline-none focus:bg-amber-50/80"
+                                    />
+                                  </div>
+                                ) : null}
+                              </td>
+                              <td className="border border-slate-800 p-1 text-center font-bold align-top">
+                                {item ? (
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step={1000}
+                                    value={item.estimatedPrice}
+                                    onChange={(e) =>
+                                      updateItem(
+                                        item.id,
+                                        "estimatedPrice",
+                                        Math.max(0, Number(e.target.value))
+                                      )
+                                    }
+                                    className="w-full rounded bg-amber-50/30 px-1 py-0.5 text-center outline-none focus:bg-amber-50/80"
+                                  />
+                                ) : null}
+                              </td>
+                              <td className="border border-slate-800 px-1.5 py-1 text-center font-bold align-top">
+                                {item
+                                  ? formatRupiah(
+                                      item.quantity * item.estimatedPrice
+                                    )
+                                  : ""}
+                              </td>
+                              {showPurposeInTable && idx === 0 && (
+                                <td
+                                  rowSpan={displayRows.length + 1}
+                                  className="border border-slate-800 p-1.5 text-center align-middle text-[10.5px] leading-snug"
+                                >
+                                  <textarea
+                                    rows={4}
+                                    value={purpose}
+                                    onChange={(e) => setPurpose(e.target.value)}
+                                    placeholder="Ketik latar belakang / tujuan pengajuan..."
+                                    className="w-full resize-none rounded bg-amber-50/30 p-1 text-center outline-none focus:bg-amber-50/80"
+                                  />
+                                </td>
+                              )}
+                            </tr>
+                          ))}
+                          <tr className="font-bold">
+                            <td
+                              colSpan={4}
+                              className="border border-slate-800 px-2 py-1.5 text-center"
+                            >
+                              TOTAL
+                            </td>
+                            <td className="border border-slate-800 px-1.5 py-1.5 text-center">
+                              {formatRupiah(totalAmount)}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+
+                      <div className="mt-1.5 flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={addItem}
+                          className="inline-flex items-center gap-1 rounded border border-[#d6c7b8] bg-[#faf7f2] px-2.5 py-1 font-sans text-[11px] font-semibold text-[#6d4c3a] hover:bg-[#efe5da]"
+                        >
+                          <Plus className="h-3 w-3" />
+                          Tambah Baris Barang/Jasa
+                        </button>
+                        <span className="font-sans text-[10px] text-slate-400">
+                          Jika item banyak, surat otomatis pecah ke halaman A4
+                          berikutnya saat pratinjau/cetak.
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Closing Paragraph (Word Rich Text) */}
+                    <div className="pt-1">
+                      <RichTextEditable
+                        value={closingParagraph}
+                        onChange={setClosingParagraph}
+                        placeholder="Ketik paragraf penutup surat..."
+                        className="text-justify"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Live Dynamic Signature Block */}
+                  <div
+                    className={`mt-6 grid ${signatureGridCols} gap-x-8 gap-y-4 pt-2`}
+                  >
+                    {/* Pemohon Clickable Slot */}
+                    <div className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900">
+                      <p className="font-semibold">
+                        {adminConfig.pemohonConfig.signatureHeading}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setShowSignatureModal(true)}
+                        className="my-1.5 flex h-16 w-40 items-center justify-center rounded border border-dashed border-[#c7b39f] bg-amber-50/40 transition hover:bg-amber-50"
+                        title="Klik untuk tanda tangan"
+                      >
+                        {signatureUrl ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={signatureUrl}
+                            alt="TTD Pemohon"
+                            className="max-h-14 max-w-full object-contain"
+                          />
+                        ) : (
+                          <span className="font-sans text-[10px] font-semibold text-[#7c5843]">
+                            + Klik untuk Tanda Tangan
+                          </span>
+                        )}
+                      </button>
+                      <input
+                        type="text"
+                        value={requesterName}
+                        onChange={(e) => setRequesterName(e.target.value)}
+                        aria-label="Nama Pemohon"
+                        className="w-40 rounded bg-transparent text-center font-bold underline underline-offset-2 outline-none hover:bg-amber-50/60 focus:bg-amber-50/80"
+                      />
+                      <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                        {division}
+                      </p>
+                    </div>
+
+                    {/* Selected Mengetahui Slots */}
+                    {selectedMengetahui.map((slot) => (
+                      <div
+                        key={slot.id}
+                        className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900"
+                      >
+                        <p className="font-semibold">Mengetahui,</p>
+                        <div className="my-1.5 flex h-16 w-40 items-center justify-center">
+                          <span className="font-sans text-[10px] italic text-slate-400">
+                            (Menunggu TTD)
+                          </span>
+                        </div>
+                        <p className="font-bold underline underline-offset-2">
+                          {slot.defaultName}
+                        </p>
+                        <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                          {slot.subtitle}
+                        </p>
+                      </div>
+                    ))}
+
+                    {/* Area Manager Slot */}
+                    <div className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900">
+                      <p className="font-semibold">
+                        {adminConfig.areaManagerConfig.signatureHeading}
+                      </p>
+                      <div className="my-1.5 flex h-16 w-40 items-center justify-center">
+                        <span className="font-sans text-[10px] italic text-slate-400">
+                          (Menunggu Persetujuan)
+                        </span>
+                      </div>
+                      <p className="font-bold underline underline-offset-2">
+                        {adminConfig.areaManagerConfig.defaultName}
+                      </p>
+                      <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                        {adminConfig.areaManagerConfig.letterSubtitle}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Modal: Atur Penanda Tangan */}
+        {showSignersModal && (
+          <div className="fixed inset-0 z-60 flex items-center justify-center bg-stone-900/50 p-4">
+            <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl space-y-4">
+              <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+                <div>
+                  <h3 className="text-sm font-bold text-stone-800">
+                    Pilih Pihak Penanda Tangan
+                  </h3>
+                  <p className="text-[11px] text-stone-500">
+                    Centang pihak Mengetahui; Area Manager otomatis menyetujui
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSignersModal(false)}
+                  className="rounded-lg p-1 text-stone-400 hover:bg-stone-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {adminConfig.mengetahuiOptions.map((opt) => {
+                  const checked = selectedMengetahuiIds.includes(opt.id);
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => toggleMengetahui(opt.id)}
+                      className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
+                        checked
+                          ? "border-[#7c5843] bg-[#faf5f0] text-[#5c3e2e]"
+                          : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+                      }`}
+                    >
+                      <div>
+                        <p className="font-semibold">{opt.label}</p>
+                        <p className="text-[11px] text-stone-500">
+                          {opt.defaultName} ({opt.letterSubtitle})
+                        </p>
+                      </div>
+                      <span
+                        className={`flex h-5 w-5 items-center justify-center rounded border ${
+                          checked
+                            ? "border-[#7c5843] bg-[#7c5843] text-white"
+                            : "border-stone-300 bg-white"
+                        }`}
+                      >
+                        {checked && <Check className="h-3.5 w-3.5" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="rounded-xl bg-[#eef6f0] px-3 py-2 text-[11px] text-[#2e6646]">
+                <strong>Menyetujui (Otomatis):</strong>{" "}
+                {adminConfig.areaManagerConfig.defaultName} (
+                {adminConfig.areaManagerConfig.letterSubtitle})
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowSignersModal(false)}
+                  className="rounded-xl bg-[#7c5843] px-4 py-2 text-xs font-semibold text-white hover:bg-[#694836]"
+                >
+                  Selesai
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Modal: Lampiran */}
+        {showAttachmentsModal && (
+          <div className="fixed inset-0 z-60 flex items-center justify-center bg-stone-900/50 p-4">
+            <div className="max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl space-y-4">
+              <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+                <h3 className="text-sm font-bold text-stone-800">
+                  Lampiran Dokumen (PDF / Foto / Kamera HP)
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowAttachmentsModal(false)}
+                  className="rounded-lg p-1 text-stone-400 hover:bg-stone-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <AttachmentUploader
+                attachments={attachments}
+                onChange={setAttachments}
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowAttachmentsModal(false)}
+                  className="rounded-xl bg-[#7c5843] px-4 py-2 text-xs font-semibold text-white hover:bg-[#694836]"
+                >
+                  Simpan Lampiran ({attachments.length})
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Modal: Tanda Tangan Pemohon */}
+        {showSignatureModal && (
+          <div className="fixed inset-0 z-60 flex items-center justify-center bg-stone-900/50 p-4">
+            <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl space-y-4">
+              <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+                <h3 className="text-sm font-bold text-stone-800">
+                  Tanda Tangan {adminConfig.pemohonConfig.label}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowSignatureModal(false)}
+                  className="rounded-lg p-1 text-stone-400 hover:bg-stone-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <SignaturePad
+                label={`Tanda Tangan ${requesterName}`}
+                onChange={handleSignatureChange}
+                savedSignatureUrl={savedSignatureUrl}
+                height={170}
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowSignatureModal(false)}
+                  className="rounded-xl bg-[#7c5843] px-4 py-2 text-xs font-semibold text-white hover:bg-[#694836]"
+                >
+                  Tempelkan ke Surat
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // MODE 2: COMPACT CLASSIC FORM (MOBILE-FRIENDLY FALLBACK)
+  // ============================================================================
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 backdrop-blur-xs sm:items-center sm:p-4">
       <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
@@ -271,13 +1131,23 @@ export default function ProcurementForm({
               Lengkapi detail surat, pilih pihak mengetahui, &amp; tanda tangan
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setEditorMode("word")}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#d6c7b8] bg-[#faf7f2] px-2.5 py-1.5 text-[11px] font-semibold text-[#6d4c3a] hover:bg-[#efe5da]"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              Mode Word A4
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {/* Body */}
@@ -298,7 +1168,19 @@ export default function ProcurementForm({
             </span>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="sm:col-span-1">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Nomor Surat *
+                </label>
+                <input
+                  type="text"
+                  value={requestNumber}
+                  onChange={(e) => setRequestNumber(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
+                />
+              </div>
+
+              <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
                   Kota
                 </label>
@@ -306,13 +1188,13 @@ export default function ProcurementForm({
                   type="text"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  placeholder="Balikpapan"
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
                 />
               </div>
-              <div className="sm:col-span-2">
+
+              <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Tanggal Surat *
+                  Tanggal Surat
                 </label>
                 <input
                   type="date"
@@ -323,61 +1205,27 @@ export default function ProcurementForm({
               </div>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">
-                Nomor Surat *
-              </label>
-              <input
-                type="text"
-                value={requestNumber}
-                onChange={(e) => setRequestNumber(e.target.value)}
-                placeholder="Contoh: 012/MKT-A6/XII/2026"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 outline-none focus:border-[#7c5843]"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">
-                Perihal / Judul Pengajuan *
-              </label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Contoh: Pengajuan Dana Kebutuhan Website Resmi"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
-              />
-            </div>
-          </div>
-
-          {/* Section 2: Tujuan & Pemohon */}
-          <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/50 p-3.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Tujuan &amp; Pemohon
-            </span>
-
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Kepada Yth (Nama)
+                  Kepada Yth (Penerima)
                 </label>
                 <input
                   type="text"
                   value={recipientName}
                   onChange={(e) => setRecipientName(e.target.value)}
-                  placeholder="Bapak Eko Agung Suprobo"
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
                 />
               </div>
+
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Jabatan Tujuan
+                  Jabatan Penerima
                 </label>
                 <input
                   type="text"
                   value={recipientTitle}
                   onChange={(e) => setRecipientTitle(e.target.value)}
-                  placeholder="Area Manager Kalimantan (A6)"
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
                 />
               </div>
@@ -386,19 +1234,19 @@ export default function ProcurementForm({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Nama Pemohon *
+                  Nama Pemohon ({adminConfig.pemohonConfig.label}) *
                 </label>
                 <input
                   type="text"
                   value={requesterName}
                   onChange={(e) => setRequesterName(e.target.value)}
-                  placeholder="Nama lengkap pemohon"
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
                 />
               </div>
+
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Divisi / Bagian Pemohon
+                  Divisi / Bagian
                 </label>
                 <select
                   value={division}
@@ -415,86 +1263,102 @@ export default function ProcurementForm({
             </div>
           </div>
 
-          {/* Section 3: Pilih Pihak Mengetahui (Dinamis per Divisi/Pengajuan) */}
-          <div className="space-y-2.5 rounded-2xl border border-[#ebe3d9] bg-[#faf8f5] p-3.5">
+          {/* Section 2: Pilih Pihak Mengetahui */}
+          <div className="space-y-2.5 rounded-2xl border border-[#e6ddd2] bg-[#faf7f2] p-3.5">
             <div>
               <span className="text-[11px] font-semibold uppercase tracking-wide text-[#6d4c3a]">
-                Pihak yang Mengetahui (Pilih Sesuai Divisi)
+                Kebutuhan Tanda Tangan Mengetahui
               </span>
               <p className="text-[11px] text-stone-500">
-                Pilih satu atau lebih atasan/SPV yang perlu mengetahui pengajuan ini.
+                Pilih siapa saja yang mengetahui.{" "}
+                <strong>{adminConfig.areaManagerConfig.label}</strong> otomatis
+                menjadi pihak <strong>Menyetujui</strong>.
               </p>
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {adminConfig.mengetahuiOptions.map((opt) => {
-                const selected = selectedMengetahuiIds.includes(opt.id);
+                const checked = selectedMengetahuiIds.includes(opt.id);
                 return (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => toggleMengetahui(opt.id)}
-                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
-                      selected
-                        ? "border-[#7c5843] bg-[#efe5da]/60 text-[#4e382b]"
-                        : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+                    className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
+                      checked
+                        ? "border-[#7c5843] bg-white text-[#5c3e2e] shadow-2xs"
+                        : "border-[#e6ddd2] bg-white/60 text-stone-600 hover:bg-white"
                     }`}
                   >
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold">
-                        {opt.label}
-                      </p>
-                      <p className="truncate text-[10px] text-stone-500">
+                    <div className="min-w-0 pr-2">
+                      <p className="truncate font-semibold">{opt.label}</p>
+                      <p className="truncate text-[10px] text-stone-400">
                         {opt.defaultName}
                       </p>
                     </div>
                     <span
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
-                        selected
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                        checked
                           ? "border-[#7c5843] bg-[#7c5843] text-white"
                           : "border-stone-300 bg-white"
                       }`}
                     >
-                      {selected && <Check className="h-3.5 w-3.5" />}
+                      {checked && <Check className="h-3 w-3" />}
                     </span>
                   </button>
                 );
               })}
             </div>
-
-            <div className="rounded-lg border border-[#cde3d5] bg-[#eef7f1] px-3 py-1.5 text-[11px] font-medium text-[#2e6646]">
-              Menyetujui Akhir: <strong>{adminConfig.areaManagerConfig.label}</strong> ({adminConfig.areaManagerConfig.defaultName}) — Otomatis
-            </div>
           </div>
 
-          {/* Section 4: Latar Belakang Pengajuan */}
-          <div className="space-y-2">
-            <label className="block text-xs font-medium text-slate-700">
-              Latar Belakang Pengajuan / Keperluan
-            </label>
-            <textarea
-              rows={2}
-              value={purpose}
-              onChange={(e) => setPurpose(e.target.value)}
-              placeholder="Contoh: Untuk memudahkan pelanggan mendapatkan informasi produk, promo, lokasi outlet, dan akses pemesanan online."
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
-            />
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#ebe3d9] bg-[#faf8f5] px-3 py-2 text-xs font-medium text-stone-700">
+          {/* Section 3: Perihal & Latar Belakang */}
+          <div className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Perihal Pengajuan *
+              </label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Contoh: Pengajuan Dana Website Amanda"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Latar Belakang Pengajuan
+              </label>
+              <textarea
+                rows={2}
+                value={purpose}
+                onChange={(e) => setPurpose(e.target.value)}
+                placeholder="Jelaskan tujuan / kebutuhan pengajuan..."
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
+              />
+            </div>
+
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-700">
               <input
                 type="checkbox"
                 checked={showPurposeInTable}
                 onChange={(e) => setShowPurposeInTable(e.target.checked)}
-                className="rounded border-stone-300 text-[#7c5843]"
+                className="h-4 w-4 rounded accent-[#7c5843]"
               />
-              Tampilkan kolom &ldquo;Latar Belakang Pengajuan&rdquo; pada tabel surat A4
+              <span>
+                Tampilkan kolom{" "}
+                <strong>Latar Belakang Pengajuan</strong> pada tabel surat A4
+              </span>
             </label>
           </div>
 
-          {/* Section 4B: Teks Pembuka, Pengantar & Penutup Surat */}
+          {/* Section 4: Pembuka, Isi & Penutup Surat */}
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/50 p-3.5">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Pembuka, Isi Pengantar &amp; Penutup Surat
+              Pembuka, Isi &amp; Penutup Surat
             </span>
+
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
                 Salam Pembuka
@@ -503,46 +1367,46 @@ export default function ProcurementForm({
                 type="text"
                 value={openingGreeting}
                 onChange={(e) => setOpeningGreeting(e.target.value)}
-                placeholder="Dengan Hormat,"
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
               />
             </div>
+
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
-                Isi Surat / Paragraf Pengantar
+                Paragraf Pengantar / Isi Surat
               </label>
               <textarea
                 rows={3}
-                value={introParagraph}
+                value={stripHtmlToText(introParagraph)}
                 onChange={(e) => setIntroParagraph(e.target.value)}
-                placeholder="Kosongkan untuk teks otomatis sesuai perihal & total biaya, atau tulis paragraf pengantar surat Anda di sini..."
+                placeholder="Kosongkan untuk kalimat pengantar otomatis..."
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
               />
             </div>
+
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
                 Paragraf Penutup Surat
               </label>
               <textarea
-                rows={2}
-                value={closingParagraph}
+                rows={3}
+                value={stripHtmlToText(closingParagraph)}
                 onChange={(e) => setClosingParagraph(e.target.value)}
-                placeholder="Demikian pengajuan ini kami sampaikan..."
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
               />
             </div>
           </div>
 
-          {/* Section 5: Items */}
-          <div className="space-y-3">
+          {/* Section 5: Rincian Barang / Jasa */}
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                Rincian Barang / Jasa
-              </span>
+              <label className="text-xs font-semibold text-slate-700">
+                Rincian Barang / Jasa *
+              </label>
               <button
                 type="button"
                 onClick={addItem}
-                className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#efe5da] px-2.5 py-1 text-xs font-medium text-[#6d4c3a] hover:bg-[#e5d5c3]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Tambah Baris
@@ -553,10 +1417,10 @@ export default function ProcurementForm({
               {items.map((item, idx) => (
                 <div
                   key={item.id}
-                  className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-3"
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-500">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-slate-500">
                       Item #{idx + 1}
                     </span>
                     {items.length > 1 && (
@@ -565,7 +1429,7 @@ export default function ProcurementForm({
                         onClick={() => removeItem(item.id)}
                         className="text-rose-500 hover:text-rose-700"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     )}
                   </div>
@@ -575,13 +1439,13 @@ export default function ProcurementForm({
                     onChange={(e) =>
                       updateItem(item.id, "name", e.target.value)
                     }
-                    placeholder="Deskripsi barang / jasa"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
+                    placeholder="Deskripsi barang/jasa"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
                   />
                   <div className="grid grid-cols-3 gap-2">
                     <div>
                       <label className="mb-0.5 block text-[11px] text-slate-500">
-                        Qty
+                        QTY
                       </label>
                       <input
                         type="number"
@@ -607,7 +1471,6 @@ export default function ProcurementForm({
                         onChange={(e) =>
                           updateItem(item.id, "unit", e.target.value)
                         }
-                        placeholder="paket/pcs"
                         className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
                       />
                     </div>
@@ -645,13 +1508,11 @@ export default function ProcurementForm({
             </div>
           </div>
 
-          {/* Section 6: Lampiran (PDF / Gambar / Kamera HP) */}
           <AttachmentUploader
             attachments={attachments}
             onChange={setAttachments}
           />
 
-          {/* Live A4 Preview Toggle */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-700">
@@ -683,7 +1544,6 @@ export default function ProcurementForm({
             )}
           </div>
 
-          {/* Signature Pad */}
           <SignaturePad
             label={`Tanda Tangan ${adminConfig.pemohonConfig.label} *`}
             onChange={handleSignatureChange}
@@ -691,7 +1551,6 @@ export default function ProcurementForm({
             height={160}
           />
 
-          {/* Submit */}
           <div className="pt-2 pb-2">
             <button
               type="submit"
