@@ -36,6 +36,7 @@ import {
 } from "@/types/procurement";
 import { formatDateTime } from "@/lib/format";
 import { stripHtmlToText } from "@/lib/richText";
+import { matchesSignerSlot } from "@/lib/signerMatch";
 
 interface RequestDetailModalProps {
   request: ProcurementRequest;
@@ -173,8 +174,8 @@ export default function RequestDetailModal({
   const badge = STATUS_BADGE[request.status];
   const mengetahuiSlots = request.mengetahuiSlots ?? [];
 
-  const myMengetahuiIndex = mengetahuiSlots.findIndex(
-    (s) => s.id === currentRole
+  const myMengetahuiIndex = mengetahuiSlots.findIndex((s) =>
+    matchesSignerSlot(s.id, currentUser?.id, currentRole)
   );
   const canSignAsMengetahui =
     myMengetahuiIndex !== -1 &&
@@ -217,7 +218,11 @@ export default function RequestDetailModal({
       setError("Silakan bubuhkan tanda tangan digital Anda di bawah.");
       return;
     }
-    onSign(request.id, currentRole, signerName.trim(), signatureUrl);
+    const signRoleId =
+      currentRole === AREA_MANAGER_ROLE_ID
+        ? AREA_MANAGER_ROLE_ID
+        : mengetahuiSlots[myMengetahuiIndex]?.id || currentRole;
+    onSign(request.id, signRoleId, signerName.trim(), signatureUrl);
   };
 
   const handleConfirmRevision = () => {

@@ -65,6 +65,7 @@ import {
 } from "@/types/procurement";
 import { formatDateTime, formatRupiah } from "@/lib/format";
 import { stripHtmlToText } from "@/lib/richText";
+import { matchesSignerSlot } from "@/lib/signerMatch";
 
 const STORAGE_KEY = "office_procurement_requests_v3";
 
@@ -251,7 +252,11 @@ function isArchivedRequest(req: ProcurementRequest, nowMs: number): boolean {
   return false;
 }
 
-function needsMySignature(req: ProcurementRequest, role: UserRole): boolean {
+function needsMySignature(
+  req: ProcurementRequest,
+  role: UserRole,
+  userId?: string
+): boolean {
   if (req.status !== "PENDING") return false;
   const slots = req.mengetahuiSlots ?? [];
 
@@ -261,24 +266,33 @@ function needsMySignature(req: ProcurementRequest, role: UserRole): boolean {
     );
   }
 
-  const myIndex = slots.findIndex((s) => s.id === role);
+  const myIndex = slots.findIndex((s) =>
+    matchesSignerSlot(s.id, userId, role)
+  );
   if (myIndex === -1) return false;
   if (slots[myIndex].signature) return false;
   if (req.approvalMode === "PARALLEL") return true;
   return slots.slice(0, myIndex).every((prev) => Boolean(prev.signature));
 }
 
-function signedByMe(req: ProcurementRequest, role: UserRole): boolean {
-  if (role === PEMOHON_ROLE_ID) return Boolean(req.requesterSignature);
+function signedByMe(
+  req: ProcurementRequest,
+  role: UserRole,
+  userId?: string
+): boolean {
   if (role === AREA_MANAGER_ROLE_ID) return Boolean(req.areaManagerSignature);
-  return Boolean(
-    (req.mengetahuiSlots ?? []).find((s) => s.id === role)?.signature
+  const slotMatch = (req.mengetahuiSlots ?? []).find((s) =>
+    matchesSignerSlot(s.id, userId, role)
   );
+  if (slotMatch) return Boolean(slotMatch.signature);
+  if (role === PEMOHON_ROLE_ID) return Boolean(req.requesterSignature);
+  return false;
 }
 
 function isCancelledRelevantToReviewer(
   req: ProcurementRequest,
-  role: UserRole
+  role: UserRole,
+  userId?: string
 ): boolean {
   if (req.status !== "CANCELLED") return false;
   if (role === AREA_MANAGER_ROLE_ID) {
@@ -288,7 +302,9 @@ function isCancelledRelevantToReviewer(
       (req.mengetahuiSlots ?? []).every((s) => Boolean(s.signature))
     );
   }
-  return (req.mengetahuiSlots ?? []).some((s) => s.id === role);
+  return (req.mengetahuiSlots ?? []).some((s) =>
+    matchesSignerSlot(s.id, userId, role)
+  );
 }
 
 export default function HomePage() {
@@ -681,14 +697,17 @@ export default function HomePage() {
     ? requests.filter(
       (r) =>
         r.requesterId === currentUser.id ||
-        (!r.requesterId && r.requesterName === currentUser.name)
+        (!r.requesterId && r.requesterName === currentUser.name) ||
+        (r.mengetahuiSlots ?? []).some((s) =>
+          matchesSignerSlot(s.id, currentUser.id, role)
+        )
     )
     : isReviewer
       ? requests.filter(
         (r) =>
-          needsMySignature(r, role) ||
-          signedByMe(r, role) ||
-          isCancelledRelevantToReviewer(r, role)
+          needsMySignature(r, role, currentUser.id) ||
+          signedByMe(r, role, currentUser.id) ||
+          isCancelledRelevantToReviewer(r, role, currentUser.id)
       )
       : requests;
 
@@ -703,8 +722,10 @@ export default function HomePage() {
     ? reviewerFilter === "ARCHIVE"
       ? archivedScopedRequests
       : activeScopedRequests.filter((r) => {
-        if (reviewerFilter === "NEEDS_SIGN") return needsMySignature(r, role);
-        if (reviewerFilter === "SIGNED") return signedByMe(r, role);
+        if (reviewerFilter === "NEEDS_SIGN")
+          return needsMySignature(r, role, currentUser.id);
+        if (reviewerFilter === "SIGNED")
+          return signedByMe(r, role, currentUser.id);
         return true;
       })
     : filter === "ARCHIVE"
@@ -714,7 +735,9 @@ export default function HomePage() {
         : activeScopedRequests.filter((r) => r.status === filter);
 
   const pendingCount = isReviewer
-    ? activeScopedRequests.filter((r) => needsMySignature(r, role)).length
+    ? activeScopedRequests.filter((r) =>
+        needsMySignature(r, role, currentUser.id)
+      ).length
     : activeScopedRequests.filter((r) => r.status === "PENDING").length;
 
   const revisionCount = activeScopedRequests.filter(

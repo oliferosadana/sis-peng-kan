@@ -48,7 +48,7 @@ export async function PATCH(
   }
 
   if (body.action === "SIGN" && body.signature) {
-    if (user.roleId === "PEMOHON" || user.roleId === "ADMIN") {
+    if (user.roleId === "ADMIN") {
       return NextResponse.json(
         { error: "Peran Anda tidak berhak menandatangani tahap ini." },
         { status: 403 }
@@ -75,11 +75,27 @@ export async function PATCH(
       return NextResponse.json({ ok: true });
     }
 
+    // Match either USER:<id> (flexible user signer) or role_id (structural SPV)
+    const userSlotId = `USER:${user.id}`;
+    const { data: matchingSlot } = await supabase
+      .from("procurement_mengetahui")
+      .select("id, role_id")
+      .eq("request_id", id)
+      .in("role_id", [userSlotId, user.roleId])
+      .limit(1)
+      .maybeSingle();
+
+    if (!matchingSlot) {
+      return NextResponse.json(
+        { error: "Anda tidak terdaftar sebagai penanda tangan pada pengajuan ini." },
+        { status: 403 }
+      );
+    }
+
     const { error } = await supabase
       .from("procurement_mengetahui")
       .update({ signature: body.signature })
-      .eq("request_id", id)
-      .eq("role_id", user.roleId);
+      .eq("id", matchingSlot.id);
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
@@ -91,8 +107,21 @@ export async function PATCH(
     return NextResponse.json({ ok: true });
   }
 
+  const canReviewThisRequest = async (): Promise<boolean> => {
+    if (user.roleId === "ADMIN") return false;
+    if (user.roleId === "AREA_MANAGER") return true;
+    const { data: slot } = await supabase
+      .from("procurement_mengetahui")
+      .select("id")
+      .eq("request_id", id)
+      .in("role_id", [`USER:${user.id}`, user.roleId])
+      .limit(1)
+      .maybeSingle();
+    return Boolean(slot);
+  };
+
   if (body.action === "REVISION") {
-    if (user.roleId === "PEMOHON" || user.roleId === "ADMIN") {
+    if (!(await canReviewThisRequest())) {
       return NextResponse.json({ error: "Tidak diizinkan." }, { status: 403 });
     }
     const { error } = await supabase
@@ -117,7 +146,7 @@ export async function PATCH(
   }
 
   if (body.action === "REJECT") {
-    if (user.roleId === "PEMOHON" || user.roleId === "ADMIN") {
+    if (!(await canReviewThisRequest())) {
       return NextResponse.json({ error: "Tidak diizinkan." }, { status: 403 });
     }
     const { error } = await supabase

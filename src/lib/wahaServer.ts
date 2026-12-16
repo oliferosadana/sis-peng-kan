@@ -231,14 +231,35 @@ export async function notifyProcurementEvent(
       }
 
       if (targetRoleIds.length > 0) {
-        const { data: roleUsers } = await supabase
-          .from("app_users")
-          .select("whatsapp_number")
-          .in("role_id", targetRoleIds)
-          .eq("active", true);
+        const directUserIds = targetRoleIds
+          .filter((id) => id.startsWith("USER:"))
+          .map((id) => id.slice(5));
+        const roleOnlyIds = targetRoleIds.filter(
+          (id) => !id.startsWith("USER:")
+        );
 
-        for (const u of roleUsers ?? []) {
-          if (u.whatsapp_number) targetPhones.add(u.whatsapp_number);
+        if (roleOnlyIds.length > 0) {
+          const { data: roleUsers } = await supabase
+            .from("app_users")
+            .select("whatsapp_number")
+            .in("role_id", roleOnlyIds)
+            .eq("active", true);
+
+          for (const u of roleUsers ?? []) {
+            if (u.whatsapp_number) targetPhones.add(u.whatsapp_number);
+          }
+        }
+
+        if (directUserIds.length > 0) {
+          const { data: directUsers } = await supabase
+            .from("app_users")
+            .select("whatsapp_number")
+            .in("id", directUserIds)
+            .eq("active", true);
+
+          for (const u of directUsers ?? []) {
+            if (u.whatsapp_number) targetPhones.add(u.whatsapp_number);
+          }
         }
       }
 

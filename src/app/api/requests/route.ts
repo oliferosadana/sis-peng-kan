@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase, requireSessionUser } from "@/lib/supabaseServer";
 import { notifyProcurementEvent } from "@/lib/wahaServer";
+import { matchesSignerSlot } from "@/lib/signerMatch";
 import {
   AttachmentItem,
   CustomTableData,
@@ -165,36 +166,41 @@ export async function GET(req: Request) {
   }
 
   const supabase = getServerSupabase();
-  let query = supabase
+  const { data, error } = await supabase
     .from("procurement_requests")
     .select(
       "*, procurement_items(*), procurement_mengetahui(*), procurement_attachments(*)"
     )
     .order("created_at", { ascending: false });
 
-  // Server-side scoping for Pemohon
-  if (user.roleId === "PEMOHON") {
-    query = query.or(
-      `requester_id.eq.${user.id},and(requester_id.is.null,requester_name.eq.${user.name})`
-    );
-  }
-
-  const { data, error } = await query;
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
   let requests = (data as DbRequestRow[]).map(mapDbRequest);
 
-  // Server-side scoping for Mengetahui & Area Manager
-  if (user.roleId !== "ADMIN" && user.roleId !== "PEMOHON") {
+  // Server-side scoping for Pemohon, Mengetahui & Area Manager
+  if (user.roleId !== "ADMIN") {
     requests = requests.filter((r) => {
       const slots = r.mengetahuiSlots ?? [];
       if (user.roleId === "AREA_MANAGER") {
         const allSigned = slots.every((s) => Boolean(s.signature));
-        return Boolean(r.areaManagerSignature) || (allSigned && r.status === "PENDING") || (r.status === "CANCELLED" && allSigned);
+        return (
+          Boolean(r.areaManagerSignature) ||
+          (allSigned && r.status === "PENDING") ||
+          (r.status === "CANCELLED" && allSigned)
+        );
       }
-      const myIdx = slots.findIndex((s) => s.id === user.roleId);
+
+      const isOwner =
+        user.roleId === "PEMOHON" &&
+        (r.requesterId === user.id ||
+          (!r.requesterId && r.requesterName === user.name));
+      if (isOwner) return true;
+
+      const myIdx = slots.findIndex((s) =>
+        matchesSignerSlot(s.id, user.id, user.roleId)
+      );
       if (myIdx === -1) return false;
       if (slots[myIdx].signature) return true;
       if (r.status === "CANCELLED") return true;

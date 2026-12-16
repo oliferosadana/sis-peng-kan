@@ -224,6 +224,22 @@ export default function ProcurementForm({
   const [extCategory, setExtCategory] = useState<"MENGETAHUI" | "MENYETUJUI">(
     "MENGETAHUI"
   );
+  const [systemSigners, setSystemSigners] = useState<
+    { id: string; name: string; roleId: string; division: string }[]
+  >([]);
+  const [savedExternalSigners, setSavedExternalSigners] = useState<
+    ExternalSigner[]
+  >(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = localStorage.getItem(
+        `sispen_saved_ext_signers_v1_${currentUser?.id || "anon"}`
+      );
+      return raw ? (JSON.parse(raw) as ExternalSigner[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [error, setError] = useState<string | null>(null);
 
   // Track whether Standard Table (items/purpose) was modified since last Custom Table sync
@@ -257,6 +273,25 @@ export default function ProcurementForm({
     };
   }, [editorMode]);
 
+  useEffect(() => {
+    let active = true;
+    fetch("/api/users/signers")
+      .then((res) => (res.ok ? res.json() : { signers: [] }))
+      .then(
+        (data: {
+          signers?: { id: string; name: string; roleId: string; division: string }[];
+        }) => {
+          if (active && Array.isArray(data.signers)) {
+            setSystemSigners(data.signers);
+          }
+        }
+      )
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleSignatureChange = useCallback((url: string | null) => {
     setSignatureUrl(url);
   }, []);
@@ -275,21 +310,61 @@ export default function ProcurementForm({
     );
   };
 
+  const persistSavedExternal = (next: ExternalSigner[]) => {
+    setSavedExternalSigners(next);
+    try {
+      localStorage.setItem(
+        `sispen_saved_ext_signers_v1_${currentUser?.id || "anon"}`,
+        JSON.stringify(next)
+      );
+    } catch {
+      // ignore
+    }
+  };
+
   const handleAddExternalSigner = () => {
     const name = extName.trim();
-    const subtitle = extSubtitle.trim();
+    const subtitle = extSubtitle.trim() || "Pihak Eksternal";
     if (!name) return;
-    setExternalSigners((prev) => [
-      ...prev,
-      {
-        id: crypto.randomUUID(),
-        name,
-        subtitle: subtitle || "Pihak Eksternal",
-        category: extCategory,
-      },
-    ]);
+    const entry: ExternalSigner = {
+      id: crypto.randomUUID(),
+      name,
+      subtitle,
+      category: extCategory,
+    };
+    setExternalSigners((prev) => [...prev, entry]);
+
+    // Auto-save to user's saved external signers for reuse
+    const alreadySaved = savedExternalSigners.some(
+      (s) =>
+        s.name.toLowerCase() === name.toLowerCase() &&
+        s.subtitle.toLowerCase() === subtitle.toLowerCase() &&
+        s.category === extCategory
+    );
+    if (!alreadySaved) {
+      persistSavedExternal([...savedExternalSigners, entry]);
+    }
+
     setExtName("");
     setExtSubtitle("");
+  };
+
+  const handleUseSavedExternalSigner = (saved: ExternalSigner) => {
+    const alreadyAdded = externalSigners.some(
+      (s) =>
+        s.name.toLowerCase() === saved.name.toLowerCase() &&
+        s.subtitle.toLowerCase() === saved.subtitle.toLowerCase() &&
+        s.category === saved.category
+    );
+    if (alreadyAdded) return;
+    setExternalSigners((prev) => [
+      ...prev,
+      { ...saved, id: crypto.randomUUID() },
+    ]);
+  };
+
+  const handleDeleteSavedExternalSigner = (id: string) => {
+    persistSavedExternal(savedExternalSigners.filter((s) => s.id !== id));
   };
 
   const handleRemoveExternalSigner = (id: string) => {
@@ -332,15 +407,56 @@ export default function ProcurementForm({
     0
   );
 
+  const sortedMengetahuiOptions = [...adminConfig.mengetahuiOptions].sort(
+    (a, b) => {
+      const aSpv =
+        a.id.toUpperCase().includes("SPV") ||
+        a.label.toUpperCase().includes("SPV")
+          ? 0
+          : 1;
+      const bSpv =
+        b.id.toUpperCase().includes("SPV") ||
+        b.label.toUpperCase().includes("SPV")
+          ? 0
+          : 1;
+      return aSpv - bSpv;
+    }
+  );
+
   const buildMengetahuiSlots = (): MengetahuiSlot[] => {
-    return adminConfig.mengetahuiOptions
-      .filter((opt) => selectedMengetahuiIds.includes(opt.id))
-      .map((opt) => ({
-        id: opt.id,
-        roleLabel: opt.label,
-        subtitle: opt.letterSubtitle,
-        defaultName: opt.defaultName,
-      }));
+    const slots: MengetahuiSlot[] = [];
+    for (const id of selectedMengetahuiIds) {
+      const opt = sortedMengetahuiOptions.find((o) => o.id === id);
+      if (opt) {
+        slots.push({
+          id: opt.id,
+          roleLabel: opt.label,
+          subtitle: opt.letterSubtitle,
+          defaultName: opt.defaultName,
+        });
+        continue;
+      }
+      if (id.startsWith("USER:")) {
+        const uid = id.slice(5);
+        const sysUser = systemSigners.find((u) => u.id === uid);
+        if (sysUser) {
+          slots.push({
+            id,
+            roleLabel: sysUser.name,
+            subtitle: sysUser.division,
+            defaultName: sysUser.name,
+          });
+          continue;
+        }
+        const initialSlot = initialRequest?.mengetahuiSlots?.find(
+          (s) => s.id === id
+        );
+        if (initialSlot) {
+          slots.push(initialSlot);
+        }
+      }
+    }
+    return slots;
   };
 
   const effectiveTotalAmount = useCustomTable ? customTotalAmount : totalAmount;
@@ -1397,14 +1513,15 @@ export default function ProcurementForm({
         {/* Modal: Atur Penanda Tangan */}
         {showSignersModal && (
           <div className="fixed inset-0 z-60 flex items-center justify-center bg-stone-900/50 p-4">
-            <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl space-y-4">
+            <div className="max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl space-y-4">
               <div className="flex items-center justify-between border-b border-stone-100 pb-3">
                 <div>
                   <h3 className="text-sm font-bold text-stone-800">
                     Pilih Pihak Penanda Tangan
                   </h3>
                   <p className="text-[11px] text-stone-500">
-                    Centang pihak Mengetahui; Area Manager otomatis menyetujui
+                    Urutan teratas menampilkan SPV; bisa pilih user lain secara
+                    fleksibel
                   </p>
                 </div>
                 <button
@@ -1417,7 +1534,10 @@ export default function ProcurementForm({
               </div>
 
               <div className="space-y-2">
-                {adminConfig.mengetahuiOptions.map((opt) => {
+                <p className="text-[11px] font-bold uppercase tracking-wide text-stone-500">
+                  Peran SPV / Struktural
+                </p>
+                {sortedMengetahuiOptions.map((opt) => {
                   const checked = selectedMengetahuiIds.includes(opt.id);
                   return (
                     <button
@@ -1449,6 +1569,56 @@ export default function ProcurementForm({
                   );
                 })}
               </div>
+
+              {systemSigners.length > 0 && (
+                <div className="space-y-2 border-t border-stone-100 pt-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-stone-500">
+                    User Sistem Lainnya (Fleksibel)
+                  </p>
+                  <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+                    {systemSigners
+                      .filter(
+                        (u) =>
+                          u.roleId !== "AREA_MANAGER" &&
+                          !sortedMengetahuiOptions.some(
+                            (o) => o.id === u.roleId
+                          )
+                      )
+                      .map((u) => {
+                        const slotKey = `USER:${u.id}`;
+                        const checked = selectedMengetahuiIds.includes(slotKey);
+                        return (
+                          <button
+                            key={slotKey}
+                            type="button"
+                            onClick={() => toggleMengetahui(slotKey)}
+                            className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
+                              checked
+                                ? "border-[#7c5843] bg-[#faf5f0] text-[#5c3e2e]"
+                                : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+                            }`}
+                          >
+                            <div>
+                              <p className="font-semibold">{u.name}</p>
+                              <p className="text-[11px] text-stone-500">
+                                {u.division}
+                              </p>
+                            </div>
+                            <span
+                              className={`flex h-5 w-5 items-center justify-center rounded border ${
+                                checked
+                                  ? "border-[#7c5843] bg-[#7c5843] text-white"
+                                  : "border-stone-300 bg-white"
+                              }`}
+                            >
+                              {checked && <Check className="h-3.5 w-3.5" />}
+                            </span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
 
               <div className="rounded-xl bg-[#eef6f0] px-3 py-2 text-[11px] text-[#2e6646]">
                 <strong>Menyetujui (Otomatis):</strong>{" "}
@@ -1500,10 +1670,48 @@ export default function ProcurementForm({
                     Penanda Tangan Eksternal (Non-Sistem)
                   </p>
                   <p className="text-[11px] text-stone-500">
-                    Untuk pihak luar / tanpa akun aplikasi (tanda tangan basah
-                    setelah dicetak)
+                    Otomatis tersimpan ke daftar favorit agar tidak perlu ketik
+                    ulang
                   </p>
                 </div>
+
+                {savedExternalSigners.length > 0 && (
+                  <div className="space-y-1.5 rounded-xl border border-stone-200 bg-[#faf8f5] p-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-stone-500">
+                      Eksternal Tersimpan (Klik untuk Tambahkan)
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {savedExternalSigners.map((saved) => (
+                        <div
+                          key={saved.id}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#d6c7b8] bg-white px-2.5 py-1 text-[11px]"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleUseSavedExternalSigner(saved)}
+                            className="font-medium text-stone-800 hover:text-[#7c5843]"
+                            title="Klik untuk tambahkan ke surat ini"
+                          >
+                            + {saved.name}{" "}
+                            <span className="text-stone-400">
+                              ({saved.subtitle})
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleDeleteSavedExternalSigner(saved.id)
+                            }
+                            className="ml-0.5 text-stone-400 hover:text-rose-600"
+                            title="Hapus dari daftar tersimpan"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   <input
