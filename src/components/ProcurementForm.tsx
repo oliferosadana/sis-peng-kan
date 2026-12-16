@@ -219,6 +219,7 @@ export default function ProcurementForm({
 
   // Responsive scaling for A4 Word sheet
   const workspaceRef = useRef<HTMLDivElement | null>(null);
+  const dateInputRef = useRef<HTMLInputElement | null>(null);
   const [paperScale, setPaperScale] = useState(1);
 
   useEffect(() => {
@@ -965,9 +966,25 @@ export default function ProcurementForm({
                           className="rounded bg-transparent px-0.5 text-left font-bold outline-none hover:bg-amber-50/60 focus:bg-amber-50/80 focus:ring-1 focus:ring-amber-400"
                         />
                         <span>,&nbsp;</span>
-                        <label
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const el = dateInputRef.current;
+                            if (!el) return;
+                            try {
+                              if (typeof el.showPicker === "function") {
+                                el.showPicker();
+                              } else {
+                                el.focus();
+                                el.click();
+                              }
+                            } catch {
+                              el.focus();
+                              el.click();
+                            }
+                          }}
                           className="relative inline-flex cursor-pointer items-center rounded px-0.5 font-bold hover:bg-amber-50/70"
-                          title="Klik untuk ubah tanggal surat"
+                          title="Klik di mana saja pada tanggal untuk mengubah"
                         >
                           <span>
                             {formatLongDate(
@@ -977,13 +994,15 @@ export default function ProcurementForm({
                             )}
                           </span>
                           <input
+                            ref={dateInputRef}
                             type="date"
                             value={letterDate}
                             onChange={(e) => setLetterDate(e.target.value)}
                             aria-label="Tanggal Surat"
-                            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                            tabIndex={-1}
+                            className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
                           />
-                        </label>
+                        </button>
                       </div>
 
                       <div className="mt-1 grid grid-cols-[68px_10px_1fr] items-center">
