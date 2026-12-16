@@ -939,61 +939,145 @@ export function A4Sheet({
 
             {slice.isLast ? (
               customSigGridClass ? (
-                /* Custom Row x Column Signature Layout (Flexbox space-evenly) */
-                <div className="mt-4 flex flex-wrap items-start justify-evenly gap-x-3 gap-y-4 pt-2">
-                  <LetterSignatureSlot
-                    className={customSigGridClass}
-                    heading={adminConfig.pemohonConfig.signatureHeading}
-                    defaultName={request.requesterName}
-                    roleSubtitle={request.division}
-                    signature={request.requesterSignature}
-                  />
-                  {mengetahuiSlots.map((slot) => {
-                    const resolved = getSignatureForRole(
-                      slot.id,
-                      slot.signature
-                    );
-                    return (
-                      <LetterSignatureSlot
-                        key={slot.id}
-                        className={customSigGridClass}
-                        heading="Mengetahui,"
-                        defaultName={slot.defaultName}
-                        roleSubtitle={slot.subtitle}
-                        signature={resolved.record}
-                        isDraft={resolved.isDraft}
-                      />
-                    );
-                  })}
-                  {externalMengetahui.map((ext) => (
-                    <LetterSignatureSlot
-                      key={ext.id}
-                      className={customSigGridClass}
-                      heading="Mengetahui,"
-                      isExternal
-                      defaultName={ext.name}
-                      roleSubtitle={ext.subtitle}
-                    />
-                  ))}
-                  <LetterSignatureSlot
-                    className={customSigGridClass}
-                    heading={adminConfig.areaManagerConfig.signatureHeading}
-                    defaultName={adminConfig.areaManagerConfig.defaultName}
-                    roleSubtitle={adminConfig.areaManagerConfig.letterSubtitle}
-                    signature={areaMgr.record}
-                    isDraft={areaMgr.isDraft}
-                  />
-                  {externalMenyetujui.map((ext) => (
-                    <LetterSignatureSlot
-                      key={ext.id}
-                      className={customSigGridClass}
-                      heading={adminConfig.areaManagerConfig.signatureHeading}
-                      isExternal
-                      defaultName={ext.name}
-                      roleSubtitle={ext.subtitle}
-                    />
-                  ))}
-                </div>
+                /* Custom Row x Column Signature Layout (Flexbox space-evenly, no repeated category headings) */
+                (() => {
+                  const cols = getGridColsFromLayout(request.signatureLayout) ?? 3;
+                  type SigCat = "PEMOHON" | "MENGETAHUI" | "MENYETUJUI";
+                  type FlatSigItem = {
+                    key: string;
+                    category: SigCat;
+                    heading: string;
+                    defaultName: string;
+                    roleSubtitle: string;
+                    signature?: SignatureRecord;
+                    isDraft?: boolean;
+                    isExternal?: boolean;
+                  };
+                  const allSigners: FlatSigItem[] = [
+                    {
+                      key: "pemohon",
+                      category: "PEMOHON",
+                      heading: adminConfig.pemohonConfig.signatureHeading,
+                      defaultName: request.requesterName,
+                      roleSubtitle: request.division,
+                      signature: request.requesterSignature,
+                    },
+                    ...mengetahuiSlots.map((slot) => {
+                      const resolved = getSignatureForRole(
+                        slot.id,
+                        slot.signature
+                      );
+                      return {
+                        key: slot.id,
+                        category: "MENGETAHUI" as const,
+                        heading: "Mengetahui,",
+                        defaultName: slot.defaultName,
+                        roleSubtitle: slot.subtitle,
+                        signature: resolved.record,
+                        isDraft: resolved.isDraft,
+                      };
+                    }),
+                    ...externalMengetahui.map((ext) => ({
+                      key: ext.id,
+                      category: "MENGETAHUI" as const,
+                      heading: "Mengetahui,",
+                      defaultName: ext.name,
+                      roleSubtitle: ext.subtitle,
+                      isExternal: true,
+                    })),
+                    {
+                      key: "area-manager",
+                      category: "MENYETUJUI",
+                      heading: adminConfig.areaManagerConfig.signatureHeading,
+                      defaultName: adminConfig.areaManagerConfig.defaultName,
+                      roleSubtitle:
+                        adminConfig.areaManagerConfig.letterSubtitle,
+                      signature: areaMgr.record,
+                      isDraft: areaMgr.isDraft,
+                    },
+                    ...externalMenyetujui.map((ext) => ({
+                      key: ext.id,
+                      category: "MENYETUJUI" as const,
+                      heading: adminConfig.areaManagerConfig.signatureHeading,
+                      defaultName: ext.name,
+                      roleSubtitle: ext.subtitle,
+                      isExternal: true,
+                    })),
+                  ];
+
+                  const rows: FlatSigItem[][] = [];
+                  for (let i = 0; i < allSigners.length; i += cols) {
+                    rows.push(allSigners.slice(i, i + cols));
+                  }
+                  const seenCats = new Set<SigCat>();
+
+                  return (
+                    <div className="mt-4 flex flex-col gap-y-4 pt-2">
+                      {rows.map((row, rIdx) => {
+                        const groups: {
+                          category: SigCat;
+                          heading: string;
+                          showHeading: boolean;
+                          items: FlatSigItem[];
+                        }[] = [];
+                        for (const item of row) {
+                          const lastGroup = groups[groups.length - 1];
+                          if (lastGroup && lastGroup.category === item.category) {
+                            lastGroup.items.push(item);
+                          } else {
+                            const showHeading = !seenCats.has(item.category);
+                            seenCats.add(item.category);
+                            groups.push({
+                              category: item.category,
+                              heading: item.heading,
+                              showHeading,
+                              items: [item],
+                            });
+                          }
+                        }
+                        return (
+                          <div
+                            key={`sig-row-${rIdx}`}
+                            className="flex flex-wrap items-start justify-evenly gap-x-4 gap-y-3"
+                          >
+                            {groups.map((grp, gIdx) => (
+                              <div
+                                key={`${grp.category}-${gIdx}`}
+                                className="flex flex-col items-center text-center"
+                              >
+                                {grp.showHeading ? (
+                                  <p className="text-[11px] font-bold text-slate-900">
+                                    {grp.heading}
+                                  </p>
+                                ) : (
+                                  <p
+                                    className="invisible text-[11px] font-bold"
+                                    aria-hidden="true"
+                                  >
+                                    &nbsp;
+                                  </p>
+                                )}
+                                <div className="flex flex-wrap items-start justify-evenly gap-x-4 gap-y-3">
+                                  {grp.items.map((item) => (
+                                    <LetterSignatureSlot
+                                      key={item.key}
+                                      hideHeading
+                                      defaultName={item.defaultName}
+                                      roleSubtitle={item.roleSubtitle}
+                                      signature={item.signature}
+                                      isDraft={item.isDraft}
+                                      isExternal={item.isExternal}
+                                    />
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()
               ) : (
                 /* Grouped Signature Block (1 heading per category: Diajukan Oleh, Mengetahui, Menyetujui) */
                 <div className="mt-4 flex flex-wrap items-start justify-evenly gap-x-4 gap-y-4 pt-2">
