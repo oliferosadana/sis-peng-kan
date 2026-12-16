@@ -50,7 +50,7 @@ const A4_PAGE_GAP_PX = 16;
 // Usable content area inside 15mm margins + 10mm page header
 const USABLE_WIDTH_MM = 180;
 const USABLE_HEIGHT_MM = 252;
-const BLOCK_CAPTION_MM = 6;
+const BLOCK_CAPTION_MM = 0;
 const BLOCK_GAP_MM = 5;
 
 interface AttachmentVisualBlock {
@@ -1032,9 +1032,6 @@ export function A4AttachmentPageSheet({
             key={block.id}
             className="flex w-full flex-col items-center"
           >
-            <p className="mb-1 w-full truncate text-left text-[10px] font-semibold text-slate-600">
-              {block.label}
-            </p>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={block.dataUrl}
