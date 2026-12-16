@@ -761,25 +761,37 @@ export default function ProcurementForm({
                   <div className="space-y-3">
                     {/* Top Left Date & City + Letter Metadata */}
                     <div className="space-y-0.5 font-bold">
-                      <div className="flex items-center justify-start gap-1 text-left">
+                      <div className="flex items-center justify-start text-left">
                         <input
                           type="text"
                           value={city}
                           onChange={(e) => setCity(e.target.value)}
                           aria-label="Kota"
-                          className="w-24 rounded bg-transparent px-1 text-left font-bold outline-none hover:bg-amber-50/60 focus:bg-amber-50/80 focus:ring-1 focus:ring-amber-400"
+                          style={{
+                            width: `${Math.max(4, (city || "").length + 0.5)}ch`,
+                          }}
+                          className="rounded bg-transparent px-0.5 text-left font-bold outline-none hover:bg-amber-50/60 focus:bg-amber-50/80 focus:ring-1 focus:ring-amber-400"
                         />
-                        <span>,</span>
-                        <input
-                          type="date"
-                          value={letterDate}
-                          onChange={(e) => setLetterDate(e.target.value)}
-                          aria-label="Tanggal Surat"
-                          className="rounded bg-transparent px-1 font-bold outline-none hover:bg-amber-50/60 focus:bg-amber-50/80 focus:ring-1 focus:ring-amber-400"
-                        />
-                        <span className="text-[10px] font-normal text-slate-400">
-                          ({formatLongDate(letterDate ? new Date(`${letterDate}T09:00:00`).toISOString() : new Date().toISOString())})
-                        </span>
+                        <span>,&nbsp;</span>
+                        <label
+                          className="relative inline-flex cursor-pointer items-center rounded px-0.5 font-bold hover:bg-amber-50/70"
+                          title="Klik untuk ubah tanggal surat"
+                        >
+                          <span>
+                            {formatLongDate(
+                              letterDate
+                                ? new Date(`${letterDate}T09:00:00`).toISOString()
+                                : new Date().toISOString()
+                            )}
+                          </span>
+                          <input
+                            type="date"
+                            value={letterDate}
+                            onChange={(e) => setLetterDate(e.target.value)}
+                            aria-label="Tanggal Surat"
+                            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                          />
+                        </label>
                       </div>
 
                       <div className="mt-1 grid grid-cols-[68px_10px_1fr] items-center">
