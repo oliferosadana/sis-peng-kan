@@ -281,7 +281,7 @@ function estimateItemRowHeight(
 
 function paginateLetterPages(request: ProcurementRequest): LetterPageSlice[] {
   const showPurpose = request.showPurposeInTable !== false;
-  const minRows = Math.max(3, request.items.length);
+  const minRows = Math.max(1, request.items.length);
   const displayRows: (ProcurementRequest["items"][number] | null)[] =
     Array.from({ length: minRows }, (_, idx) => request.items[idx] ?? null);
 

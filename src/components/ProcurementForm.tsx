@@ -459,7 +459,7 @@ export default function ProcurementForm({
   const hasMengetahuiGroup =
     selectedMengetahui.length > 0 || externalMengetahui.length > 0;
 
-  const minRows = Math.max(3, items.length);
+  const minRows = Math.max(1, items.length);
   const displayRows = Array.from(
     { length: minRows },
     (_, idx) => items[idx] ?? null
