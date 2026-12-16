@@ -884,7 +884,7 @@ export default function ProcurementForm({
             {useCustomTable ? "Tabel Custom Aktif" : "Tabel Custom Penuh"}
           </button>
 
-          {useCustomTable ? (
+          {useCustomTable && (
             <div className="ml-auto flex items-center gap-1.5 rounded-lg border border-[#e2d9cd] bg-white px-2.5 py-1 text-[11px]">
               <span className="font-medium text-stone-600">Total Dana (Rp):</span>
               <input
@@ -898,19 +898,6 @@ export default function ProcurementForm({
                 className="w-28 rounded bg-[#faf8f5] px-1.5 py-0.5 text-right font-semibold text-stone-800 outline-none focus:ring-1 focus:ring-[#7c5843]"
               />
             </div>
-          ) : (
-            <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#e2d9cd] bg-white px-2.5 py-1.5 text-[11px] font-medium text-stone-700">
-              <input
-                type="checkbox"
-                checked={showPurposeInTable}
-                onChange={(e) => {
-                  standardDirtyRef.current = true;
-                  setShowPurposeInTable(e.target.checked);
-                }}
-                className="h-3.5 w-3.5 accent-[#7c5843]"
-              />
-              Kolom Latar Belakang Pada Tabel
-            </label>
           )}
         </div>
 
@@ -1110,13 +1097,6 @@ export default function ProcurementForm({
                               <br />
                               HARGA
                             </th>
-                            {showPurposeInTable && (
-                              <th className="w-44 border border-slate-800 px-2 py-2 text-center">
-                                LATAR BELAKANG
-                                <br />
-                                PENGAJUAN
-                              </th>
-                            )}
                           </tr>
                         </thead>
                         <tbody>
@@ -1212,23 +1192,6 @@ export default function ProcurementForm({
                                     )
                                   : ""}
                               </td>
-                              {showPurposeInTable && idx === 0 && (
-                                <td
-                                  rowSpan={displayRows.length + 1}
-                                  className="border border-slate-800 p-1.5 text-center align-middle text-[10.5px] leading-snug"
-                                >
-                                  <textarea
-                                    rows={4}
-                                    value={purpose}
-                                    onChange={(e) => {
-                  standardDirtyRef.current = true;
-                  setPurpose(e.target.value);
-                }}
-                                    placeholder="Ketik latar belakang / tujuan pengajuan..."
-                                    className="w-full resize-none rounded bg-amber-50/30 p-1 text-center outline-none focus:bg-amber-50/80"
-                                  />
-                                </td>
-                              )}
                             </tr>
                           ))}
                           <tr className="font-bold">
@@ -1836,7 +1799,7 @@ export default function ProcurementForm({
             </div>
           </div>
 
-          {/* Section 3: Perihal & Latar Belakang */}
+          {/* Section 3: Perihal */}
           <div className="space-y-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
@@ -1844,44 +1807,12 @@ export default function ProcurementForm({
               </label>
               <input
                 type="text"
-                value={title}
+                value={stripHtmlToText(title)}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Contoh: Pengajuan Dana Website Amanda"
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
               />
             </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">
-                Latar Belakang Pengajuan
-              </label>
-              <textarea
-                rows={2}
-                value={purpose}
-                onChange={(e) => {
-                  standardDirtyRef.current = true;
-                  setPurpose(e.target.value);
-                }}
-                placeholder="Jelaskan tujuan / kebutuhan pengajuan..."
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
-              />
-            </div>
-
-            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-700">
-              <input
-                type="checkbox"
-                checked={showPurposeInTable}
-                onChange={(e) => {
-                  standardDirtyRef.current = true;
-                  setShowPurposeInTable(e.target.checked);
-                }}
-                className="h-4 w-4 rounded accent-[#7c5843]"
-              />
-              <span>
-                Tampilkan kolom{" "}
-                <strong>Latar Belakang Pengajuan</strong> pada tabel surat A4
-              </span>
-            </label>
           </div>
 
           {/* Section 4: Pembuka, Isi & Penutup Surat */}

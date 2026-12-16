@@ -280,7 +280,7 @@ function estimateItemRowHeight(
 }
 
 function paginateLetterPages(request: ProcurementRequest): LetterPageSlice[] {
-  const showPurpose = request.showPurposeInTable !== false;
+  const showPurpose = false;
   const minRows = Math.max(1, request.items.length);
   const displayRows: (ProcurementRequest["items"][number] | null)[] =
     Array.from({ length: minRows }, (_, idx) => request.items[idx] ?? null);
@@ -568,7 +568,7 @@ export function A4Sheet({
   const hasMengetahuiGroup =
     mengetahuiSlots.length > 0 || externalMengetahui.length > 0;
 
-  const showPurposeColumn = request.showPurposeInTable !== false;
+  const showPurposeColumn = false;
   const letterPages = paginateLetterPages(request);
 
   return (

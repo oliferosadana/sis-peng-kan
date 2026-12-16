@@ -10,8 +10,6 @@ import {
   Clock,
   PenLine,
   Printer,
-  Eye,
-  EyeOff,
   RotateCcw,
   Ban,
   CopyPlus,
@@ -36,7 +34,8 @@ import {
   SignatureRecord,
   UserRole,
 } from "@/types/procurement";
-import { formatDateTime, formatRupiah } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
+import { stripHtmlToText } from "@/lib/richText";
 
 interface RequestDetailModalProps {
   request: ProcurementRequest;
@@ -165,7 +164,6 @@ export default function RequestDetailModal({
     "SIGN" | "REVISION" | "DECLINE"
   >("SIGN");
   const [showA4Preview, setShowA4Preview] = useState(false);
-  const [showInlineA4, setShowInlineA4] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const handleSigChange = useCallback((url: string | null) => {
@@ -286,7 +284,7 @@ export default function RequestDetailModal({
               </span>
             </div>
             <h2 className="text-lg font-semibold text-slate-900">
-              {request.title}
+              {stripHtmlToText(request.title)}
             </h2>
           </div>
           <div className="flex items-center gap-1.5">
@@ -310,7 +308,7 @@ export default function RequestDetailModal({
 
         {/* Body */}
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
-          {/* Meta Info */}
+          {/* Meta Info: Pemohon, Divisi, Perihal */}
           <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5 text-xs">
             <div>
               <span className="text-slate-400">Pemohon</span>
@@ -323,8 +321,10 @@ export default function RequestDetailModal({
               <p className="font-semibold text-slate-800">{request.division}</p>
             </div>
             <div className="col-span-2">
-              <span className="text-slate-400">Latar Belakang / Keperluan</span>
-              <p className="font-medium text-slate-700">{request.purpose}</p>
+              <span className="text-slate-400">Perihal</span>
+              <p className="font-semibold text-slate-800">
+                {stripHtmlToText(request.title)}
+              </p>
             </div>
             <div className="col-span-2 flex items-center gap-1 text-slate-500">
               <Clock className="h-3.5 w-3.5" />
@@ -332,34 +332,24 @@ export default function RequestDetailModal({
             </div>
           </div>
 
-          {/* Items */}
+          {/* Direct Full A4 Preview */}
           <div className="space-y-2">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Rincian Barang ({request.items.length})
+              Pratinjau Dokumen Lengkap
             </h3>
-            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-              {request.items.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between px-3.5 py-2.5 text-sm"
-                >
-                  <div>
-                    <p className="font-medium text-slate-800">{item.name}</p>
-                    <p className="text-xs text-slate-500">
-                      {item.quantity} {item.unit} ×{" "}
-                      {formatRupiah(item.estimatedPrice)}
-                    </p>
-                  </div>
-                  <span className="font-semibold text-slate-900">
-                    {formatRupiah(item.quantity * item.estimatedPrice)}
-                  </span>
-                </div>
-              ))}
-              <div className="flex items-center justify-between bg-slate-50 px-3.5 py-3 text-sm font-bold text-slate-900">
-                <span>Total Estimasi</span>
-                <span>{formatRupiah(request.totalAmount)}</span>
-              </div>
-            </div>
+            <ScaledA4Preview
+              request={request}
+              adminConfig={adminConfig}
+              draftSignature={
+                showSigningPanel && activeAction === "SIGN" && signatureUrl
+                  ? {
+                      role: currentRole,
+                      signerName,
+                      dataUrl: signatureUrl,
+                    }
+                  : null
+              }
+            />
           </div>
 
           {/* Cancellation Notice (visible to all signers & awaiting signers) */}
@@ -506,46 +496,6 @@ export default function RequestDetailModal({
 
               {activeAction === "SIGN" ? (
                 <>
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-slate-700">
-                        Pratinjau Halaman A4
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setShowInlineA4((prev) => !prev)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
-                      >
-                        {showInlineA4 ? (
-                          <>
-                            <EyeOff className="h-3 w-3" />
-                            Sembunyikan
-                          </>
-                        ) : (
-                          <>
-                            <Eye className="h-3 w-3" />
-                            Tampilkan A4
-                          </>
-                        )}
-                      </button>
-                    </div>
-                    {showInlineA4 && (
-                      <ScaledA4Preview
-                        request={request}
-                        adminConfig={adminConfig}
-                        draftSignature={
-                          signatureUrl
-                            ? {
-                                role: currentRole,
-                                signerName,
-                                dataUrl: signatureUrl,
-                              }
-                            : null
-                        }
-                      />
-                    )}
-                  </div>
-
                   <SignaturePad
                     label={`Tanda Tangan ${currentRoleLabel}`}
                     onChange={handleSigChange}

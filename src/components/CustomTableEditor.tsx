@@ -53,8 +53,8 @@ const TEXT_PRESETS = [
 
 export function createCustomTableFromStandard(
   items: ProcurementItem[],
-  purpose: string,
-  showPurpose: boolean,
+  _purpose: string,
+  _showPurpose: boolean,
   totalAmount: number,
   existingCustom?: CustomTableData | null
 ): CustomTableData {
@@ -71,9 +71,7 @@ export function createCustomTableFromStandard(
           },
         ];
 
-  const colWidths = showPurpose
-    ? [7, 29, 12, 16, 16, 20]
-    : [8, 42, 14, 18, 18];
+  const colWidths = [8, 42, 14, 18, 18];
 
   const headerRow: CustomTableCell[] = [
     { text: "NO", bold: true, align: "center", bgColor: "#f8fafc" },
@@ -81,16 +79,6 @@ export function createCustomTableFromStandard(
     { text: "QTY", bold: true, align: "center", bgColor: "#f8fafc" },
     { text: "HARGA", bold: true, align: "center", bgColor: "#f8fafc" },
     { text: "TOTAL HARGA", bold: true, align: "center", bgColor: "#f8fafc" },
-    ...(showPurpose
-      ? [
-          {
-            text: "LATAR BELAKANG PENGAJUAN",
-            bold: true,
-            align: "center" as const,
-            bgColor: "#f8fafc",
-          },
-        ]
-      : []),
   ];
 
   const itemRows: CustomTableCell[][] = validItems.map((item, idx) => [
@@ -107,17 +95,6 @@ export function createCustomTableFromStandard(
       bold: true,
       align: "center",
     },
-    ...(showPurpose
-      ? idx === 0
-        ? [
-            {
-              text: purpose || "",
-              align: "center" as const,
-              rowSpan: validItems.length + 1,
-            },
-          ]
-        : [{ text: "", hidden: true }]
-      : []),
   ]);
 
   const totalRow: CustomTableCell[] = [
@@ -126,7 +103,6 @@ export function createCustomTableFromStandard(
     { text: "", hidden: true },
     { text: "", hidden: true },
     { text: formatRupiah(totalAmount), bold: true, align: "center" },
-    ...(showPurpose ? [{ text: "", hidden: true }] : []),
   ];
 
   const rows = [headerRow, ...itemRows, totalRow];
