@@ -3,6 +3,7 @@ import {
   CustomTableData,
   ExternalSigner,
   ProcurementItem,
+  SignatureLayoutMode,
 } from "@/types/procurement";
 
 export interface ProcurementDraft {
@@ -21,6 +22,7 @@ export interface ProcurementDraft {
   closingParagraph: string;
   selectedMengetahuiIds: string[];
   approvalMode?: "SEQUENTIAL" | "PARALLEL";
+  signatureLayout?: SignatureLayoutMode;
   items: ProcurementItem[];
   useCustomTable: boolean;
   customTable: CustomTableData | null;

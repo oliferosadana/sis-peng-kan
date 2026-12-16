@@ -45,6 +45,7 @@ import {
   MengetahuiSlot,
   ProcurementItem,
   ProcurementRequest,
+  SignatureLayoutMode,
 } from "@/types/procurement";
 import { formatLongDate, formatRupiah } from "@/lib/format";
 import {
@@ -173,6 +174,10 @@ export default function ProcurementForm({
   const [approvalMode, setApprovalMode] = useState<"SEQUENTIAL" | "PARALLEL">(
     () =>
       initialRequest?.approvalMode ?? seedDraft?.approvalMode ?? "SEQUENTIAL"
+  );
+  const [signatureLayout, setSignatureLayout] = useState<SignatureLayoutMode>(
+    () =>
+      initialRequest?.signatureLayout ?? seedDraft?.signatureLayout ?? "AUTO"
   );
   const [items, setItems] = useState<ProcurementItem[]>(() =>
     initialRequest?.items?.length
@@ -570,6 +575,7 @@ export default function ProcurementForm({
       },
       mengetahuiSlots: buildMengetahuiSlots(),
       approvalMode,
+      signatureLayout,
       externalSigners,
       createdAt: initialRequest?.createdAt ?? now,
       updatedAt: now,
@@ -593,6 +599,7 @@ export default function ProcurementForm({
       closingParagraph,
       selectedMengetahuiIds,
       approvalMode,
+      signatureLayout,
       items,
       useCustomTable,
       customTable,
@@ -617,6 +624,7 @@ export default function ProcurementForm({
     closingParagraph,
     selectedMengetahuiIds,
     approvalMode,
+    signatureLayout,
     items,
     useCustomTable,
     customTable,
@@ -1381,68 +1389,110 @@ export default function ProcurementForm({
                     </div>
                   </div>
 
-                  {/* Live Grouped Dynamic Signature Block */}
-                  <div className="mt-6 flex flex-wrap items-start justify-around gap-x-6 gap-y-4 pt-2">
-                    {/* 1. Pemohon Clickable Slot */}
-                    <div className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900">
-                      <p className="font-bold">
-                        {adminConfig.pemohonConfig.signatureHeading}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setShowSignatureModal(true)}
-                        className="my-1.5 flex h-16 w-40 items-center justify-center rounded border border-dashed border-[#c7b39f] bg-amber-50/40 transition hover:bg-amber-50"
-                        title="Klik untuk tanda tangan"
-                      >
-                        {signatureUrl ? (
-                          /* eslint-disable-next-line @next/next/no-img-element */
-                          <img
-                            src={signatureUrl}
-                            alt="TTD Pemohon"
-                            className="max-h-14 max-w-full object-contain"
-                          />
-                        ) : (
-                          <span className="font-sans text-[10px] font-semibold text-[#7c5843]">
-                            + Klik untuk Tanda Tangan
-                          </span>
-                        )}
-                      </button>
-                      <input
-                        type="text"
-                        value={requesterName}
-                        onChange={(e) => setRequesterName(e.target.value)}
-                        aria-label="Nama Pemohon"
-                        className="w-40 rounded bg-transparent text-center font-bold underline underline-offset-2 outline-none hover:bg-amber-50/60 focus:bg-amber-50/80"
-                      />
-                      <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
-                        {division}
-                      </p>
-                    </div>
-
-                    {/* 2. Mengetahui Group (Single Heading) */}
-                    {hasMengetahuiGroup && (
+                  {/* Live Dynamic Signature Block */}
+                  {signatureLayout === "AUTO" ? (
+                    <div className="mt-6 flex flex-wrap items-start justify-around gap-x-6 gap-y-4 pt-2">
+                      {/* 1. Pemohon Clickable Slot */}
                       <div className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900">
-                        <p className="font-bold">Mengetahui,</p>
-                        <div className="flex flex-wrap items-start justify-center gap-x-6 gap-y-3">
-                          {selectedMengetahui.map((slot) => (
-                            <div
-                              key={slot.id}
-                              className="flex flex-col items-center text-center"
-                            >
-                              <div className="my-1.5 flex h-16 w-40 items-center justify-center">
-                                <span className="font-sans text-[10px] italic text-slate-400">
-                                  (Menunggu TTD)
-                                </span>
+                        <p className="font-bold">
+                          {adminConfig.pemohonConfig.signatureHeading}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setShowSignatureModal(true)}
+                          className="my-1.5 flex h-16 w-40 items-center justify-center rounded border border-dashed border-[#c7b39f] bg-amber-50/40 transition hover:bg-amber-50"
+                          title="Klik untuk tanda tangan"
+                        >
+                          {signatureUrl ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={signatureUrl}
+                              alt="TTD Pemohon"
+                              className="max-h-14 max-w-full object-contain"
+                            />
+                          ) : (
+                            <span className="font-sans text-[10px] font-semibold text-[#7c5843]">
+                              + Klik untuk Tanda Tangan
+                            </span>
+                          )}
+                        </button>
+                        <input
+                          type="text"
+                          value={requesterName}
+                          onChange={(e) => setRequesterName(e.target.value)}
+                          aria-label="Nama Pemohon"
+                          className="w-40 rounded bg-transparent text-center font-bold underline underline-offset-2 outline-none hover:bg-amber-50/60 focus:bg-amber-50/80"
+                        />
+                        <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                          {division}
+                        </p>
+                      </div>
+
+                      {/* 2. Mengetahui Group (Single Heading) */}
+                      {hasMengetahuiGroup && (
+                        <div className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900">
+                          <p className="font-bold">Mengetahui,</p>
+                          <div className="flex flex-wrap items-start justify-center gap-x-6 gap-y-3">
+                            {selectedMengetahui.map((slot) => (
+                              <div
+                                key={slot.id}
+                                className="flex flex-col items-center text-center"
+                              >
+                                <div className="my-1.5 flex h-16 w-40 items-center justify-center">
+                                  <span className="font-sans text-[10px] italic text-slate-400">
+                                    (Menunggu TTD)
+                                  </span>
+                                </div>
+                                <p className="font-bold underline underline-offset-2">
+                                  {slot.defaultName}
+                                </p>
+                                <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                                  {slot.subtitle}
+                                </p>
                               </div>
-                              <p className="font-bold underline underline-offset-2">
-                                {slot.defaultName}
-                              </p>
-                              <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
-                                {slot.subtitle}
-                              </p>
+                            ))}
+                            {externalMengetahui.map((ext) => (
+                              <div
+                                key={ext.id}
+                                className="flex flex-col items-center text-center"
+                              >
+                                <div className="my-1.5 flex h-16 w-40 items-center justify-center">
+                                  <span className="font-sans text-[9.5px] italic text-slate-400">
+                                    (Eksternal / TTD Basah)
+                                  </span>
+                                </div>
+                                <p className="font-bold underline underline-offset-2">
+                                  {ext.name}
+                                </p>
+                                <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                                  {ext.subtitle}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 3. Menyetujui Group (Single Heading) */}
+                      <div className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900">
+                        <p className="font-bold">
+                          {adminConfig.areaManagerConfig.signatureHeading}
+                        </p>
+                        <div className="flex flex-wrap items-start justify-center gap-x-6 gap-y-3">
+                          <div className="flex flex-col items-center text-center">
+                            <div className="my-1.5 flex h-16 w-40 items-center justify-center">
+                              <span className="font-sans text-[10px] italic text-slate-400">
+                                (Menunggu Persetujuan)
+                              </span>
                             </div>
-                          ))}
-                          {externalMengetahui.map((ext) => (
+                            <p className="font-bold underline underline-offset-2">
+                              {adminConfig.areaManagerConfig.defaultName}
+                            </p>
+                            <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                              {adminConfig.areaManagerConfig.letterSubtitle}
+                            </p>
+                          </div>
+                          {externalMenyetujui.map((ext) => (
                             <div
                               key={ext.id}
                               className="flex flex-col items-center text-center"
@@ -1462,48 +1512,135 @@ export default function ProcurementForm({
                           ))}
                         </div>
                       </div>
-                    )}
+                    </div>
+                  ) : (
+                    <div
+                      className={`mt-6 grid gap-x-4 gap-y-5 pt-2 ${
+                        signatureLayout.endsWith("x4")
+                          ? "grid-cols-4"
+                          : signatureLayout.endsWith("x3")
+                            ? "grid-cols-3"
+                            : "grid-cols-2"
+                      }`}
+                    >
+                      {/* 1. Pemohon Clickable Slot */}
+                      <div className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900">
+                        <p className="font-bold">
+                          {adminConfig.pemohonConfig.signatureHeading}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setShowSignatureModal(true)}
+                          className="my-1.5 flex h-16 w-full max-w-[160px] items-center justify-center rounded border border-dashed border-[#c7b39f] bg-amber-50/40 transition hover:bg-amber-50"
+                          title="Klik untuk tanda tangan"
+                        >
+                          {signatureUrl ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={signatureUrl}
+                              alt="TTD Pemohon"
+                              className="max-h-14 max-w-full object-contain"
+                            />
+                          ) : (
+                            <span className="font-sans text-[10px] font-semibold text-[#7c5843]">
+                              + Klik untuk Tanda Tangan
+                            </span>
+                          )}
+                        </button>
+                        <input
+                          type="text"
+                          value={requesterName}
+                          onChange={(e) => setRequesterName(e.target.value)}
+                          aria-label="Nama Pemohon"
+                          className="w-full max-w-[160px] rounded bg-transparent text-center font-bold underline underline-offset-2 outline-none hover:bg-amber-50/60 focus:bg-amber-50/80"
+                        />
+                        <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                          {division}
+                        </p>
+                      </div>
 
-                    {/* 3. Menyetujui Group (Single Heading) */}
-                    <div className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900">
-                      <p className="font-bold">
-                        {adminConfig.areaManagerConfig.signatureHeading}
-                      </p>
-                      <div className="flex flex-wrap items-start justify-center gap-x-6 gap-y-3">
-                        <div className="flex flex-col items-center text-center">
-                          <div className="my-1.5 flex h-16 w-40 items-center justify-center">
+                      {/* 2. Mengetahui Sistem */}
+                      {selectedMengetahui.map((slot) => (
+                        <div
+                          key={slot.id}
+                          className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900"
+                        >
+                          <p className="font-bold">Mengetahui,</p>
+                          <div className="my-1.5 flex h-16 w-full max-w-[160px] items-center justify-center">
                             <span className="font-sans text-[10px] italic text-slate-400">
-                              (Menunggu Persetujuan)
+                              (Menunggu TTD)
                             </span>
                           </div>
                           <p className="font-bold underline underline-offset-2">
-                            {adminConfig.areaManagerConfig.defaultName}
+                            {slot.defaultName}
                           </p>
                           <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
-                            {adminConfig.areaManagerConfig.letterSubtitle}
+                            {slot.subtitle}
                           </p>
                         </div>
-                        {externalMenyetujui.map((ext) => (
-                          <div
-                            key={ext.id}
-                            className="flex flex-col items-center text-center"
-                          >
-                            <div className="my-1.5 flex h-16 w-40 items-center justify-center">
-                              <span className="font-sans text-[9.5px] italic text-slate-400">
-                                (Eksternal / TTD Basah)
-                              </span>
-                            </div>
-                            <p className="font-bold underline underline-offset-2">
-                              {ext.name}
-                            </p>
-                            <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
-                              {ext.subtitle}
-                            </p>
+                      ))}
+
+                      {/* 3. Mengetahui Eksternal */}
+                      {externalMengetahui.map((ext) => (
+                        <div
+                          key={ext.id}
+                          className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900"
+                        >
+                          <p className="font-bold">Mengetahui,</p>
+                          <div className="my-1.5 flex h-16 w-full max-w-[160px] items-center justify-center">
+                            <span className="font-sans text-[9.5px] italic text-slate-400">
+                              (Eksternal / TTD Basah)
+                            </span>
                           </div>
-                        ))}
+                          <p className="font-bold underline underline-offset-2">
+                            {ext.name}
+                          </p>
+                          <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                            {ext.subtitle}
+                          </p>
+                        </div>
+                      ))}
+
+                      {/* 4. Menyetujui Area Manager */}
+                      <div className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900">
+                        <p className="font-bold">
+                          {adminConfig.areaManagerConfig.signatureHeading}
+                        </p>
+                        <div className="my-1.5 flex h-16 w-full max-w-[160px] items-center justify-center">
+                          <span className="font-sans text-[10px] italic text-slate-400">
+                            (Menunggu Persetujuan)
+                          </span>
+                        </div>
+                        <p className="font-bold underline underline-offset-2">
+                          {adminConfig.areaManagerConfig.defaultName}
+                        </p>
+                        <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                          {adminConfig.areaManagerConfig.letterSubtitle}
+                        </p>
                       </div>
+
+                      {/* 5. Menyetujui Eksternal */}
+                      {externalMenyetujui.map((ext) => (
+                        <div
+                          key={ext.id}
+                          className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900"
+                        >
+                          <p className="font-bold">Menyetujui,</p>
+                          <div className="my-1.5 flex h-16 w-full max-w-[160px] items-center justify-center">
+                            <span className="font-sans text-[9.5px] italic text-slate-400">
+                              (Eksternal / TTD Basah)
+                            </span>
+                          </div>
+                          <p className="font-bold underline underline-offset-2">
+                            {ext.name}
+                          </p>
+                          <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                            {ext.subtitle}
+                          </p>
+                        </div>
+                      ))}
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1660,6 +1797,47 @@ export default function ProcurementForm({
                       Bisa TTD bersamaan tanpa saling tunggu
                     </div>
                   </button>
+                </div>
+              </div>
+
+              {/* Signature Layout Position Selector */}
+              <div className="space-y-2 border-t border-stone-100 pt-3">
+                <div>
+                  <p className="text-xs font-bold text-stone-800">
+                    Layout Posisi Tanda Tangan (Baris × Kolom)
+                  </p>
+                  <p className="text-[11px] text-stone-500">
+                    Pilih tata letak grid tanda tangan di surat &amp; cetak A4.
+                  </p>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(
+                    [
+                      { id: "AUTO", label: "Otomatis", desc: "Grup" },
+                      { id: "1x2", label: "1 × 2", desc: "2 Kolom" },
+                      { id: "1x3", label: "1 × 3", desc: "3 Kolom" },
+                      { id: "1x4", label: "1 × 4", desc: "4 Kolom" },
+                      { id: "2x2", label: "2 × 2", desc: "2 Kolom" },
+                      { id: "2x3", label: "2 × 3", desc: "3 Kolom" },
+                      { id: "2x4", label: "2 × 4", desc: "4 Kolom" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setSignatureLayout(opt.id)}
+                      className={`rounded-lg border px-2 py-1.5 text-center transition ${
+                        signatureLayout === opt.id
+                          ? "border-[#2e6646] bg-emerald-50 text-[#2e6646]"
+                          : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{opt.label}</div>
+                      <div className="text-[10px] text-stone-500">
+                        {opt.desc}
+                      </div>
+                    </button>
+                  ))}
                 </div>
               </div>
 

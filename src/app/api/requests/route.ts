@@ -10,6 +10,7 @@ import {
   ProcurementItem,
   ProcurementRequest,
   RenderedAttachmentPage,
+  SignatureLayoutMode,
   SignatureRecord,
 } from "@/types/procurement";
 
@@ -48,6 +49,7 @@ interface DbRequestRow {
   cancelled_at: string | null;
   requester_signature: SignatureRecord;
   approval_mode: "SEQUENTIAL" | "PARALLEL" | null;
+  signature_layout: SignatureLayoutMode | null;
   external_signers: ExternalSigner[] | null;
   area_manager_signature: SignatureRecord | null;
   created_at: string;
@@ -150,6 +152,7 @@ function mapDbRequest(row: DbRequestRow): ProcurementRequest {
     requesterSignature: row.requester_signature,
     mengetahuiSlots,
     approvalMode: row.approval_mode ?? "SEQUENTIAL",
+    signatureLayout: row.signature_layout ?? "AUTO",
     externalSigners: Array.isArray(row.external_signers)
       ? row.external_signers
       : [],
@@ -258,6 +261,7 @@ export async function POST(req: Request) {
     cancelled_at: null,
     requester_signature: body.requesterSignature,
     approval_mode: body.approvalMode ?? "SEQUENTIAL",
+    signature_layout: body.signatureLayout ?? "AUTO",
     external_signers: body.externalSigners ?? [],
     area_manager_signature: null,
     updated_at: new Date().toISOString(),

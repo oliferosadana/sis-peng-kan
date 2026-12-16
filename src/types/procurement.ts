@@ -32,6 +32,15 @@ export interface MengetahuiSlot {
   signature?: SignatureRecord;
 }
 
+export type SignatureLayoutMode =
+  | "AUTO"
+  | "1x2"
+  | "1x3"
+  | "1x4"
+  | "2x2"
+  | "2x3"
+  | "2x4";
+
 export interface ExternalSigner {
   id: string;
   name: string;
@@ -106,6 +115,7 @@ export interface ProcurementRequest {
   requesterSignature: SignatureRecord;
   mengetahuiSlots: MengetahuiSlot[];
   approvalMode?: "SEQUENTIAL" | "PARALLEL";
+  signatureLayout?: SignatureLayoutMode;
   externalSigners?: ExternalSigner[];
   areaManagerSignature?: SignatureRecord;
   createdAt: string;
