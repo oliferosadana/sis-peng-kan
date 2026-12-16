@@ -909,7 +909,7 @@ export default function ProcurementForm({
                 }}
                 className="h-3.5 w-3.5 accent-[#7c5843]"
               />
-              Kolom Latar Belakang
+              Kolom Latar Belakang Pada Tabel
             </label>
           )}
         </div>
