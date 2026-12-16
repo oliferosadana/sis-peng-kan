@@ -188,7 +188,7 @@ export async function notifyProcurementEvent(
     const { data: reqRow } = await supabase
       .from("procurement_requests")
       .select(
-        "id, request_number, title, requester_id, requester_name, division, total_amount, procurement_mengetahui(role_id, role_label, signature, sort_order)"
+        "id, request_number, title, requester_id, requester_name, division, total_amount, approval_mode, procurement_mengetahui(role_id, role_label, signature, sort_order)"
       )
       .eq("id", ctx.requestId)
       .maybeSingle();
@@ -212,22 +212,39 @@ export async function notifyProcurementEvent(
     let message = "";
 
     if (ctx.event === "CREATED" || ctx.event === "MENGETAHUI_SIGNED") {
-      const nextSlot = slots.find((s) => !s.signature);
-      const targetRoleId = nextSlot ? nextSlot.role_id : "AREA_MANAGER";
+      const isParallel = reqRow.approval_mode === "PARALLEL";
+      const unsignedSlots = slots.filter((s) => !s.signature);
+      let targetRoleIds: string[] = [];
 
-      const { data: roleUsers } = await supabase
-        .from("app_users")
-        .select("whatsapp_number")
-        .eq("role_id", targetRoleId)
-        .eq("active", true);
+      if (isParallel) {
+        if (ctx.event === "CREATED") {
+          targetRoleIds =
+            unsignedSlots.length > 0
+              ? unsignedSlots.map((s) => s.role_id)
+              : ["AREA_MANAGER"];
+        } else if (unsignedSlots.length === 0) {
+          targetRoleIds = ["AREA_MANAGER"];
+        }
+      } else {
+        const nextSlot = unsignedSlots[0];
+        targetRoleIds = [nextSlot ? nextSlot.role_id : "AREA_MANAGER"];
+      }
 
-      for (const u of roleUsers ?? []) {
-        if (u.whatsapp_number) targetPhones.add(u.whatsapp_number);
+      if (targetRoleIds.length > 0) {
+        const { data: roleUsers } = await supabase
+          .from("app_users")
+          .select("whatsapp_number")
+          .in("role_id", targetRoleIds)
+          .eq("active", true);
+
+        for (const u of roleUsers ?? []) {
+          if (u.whatsapp_number) targetPhones.add(u.whatsapp_number);
+        }
       }
 
       message =
         ctx.event === "CREATED"
-          ? `📄 *Pengajuan Baru Menunggu Tanda Tangan*\n\n${headerInfo}\n\nMohon tinjau dan tandatangani melalui sistem pengadaan.`
+          ? `📄 *Pengajuan Baru Menunggu Tanda Tangan*${isParallel ? " (Paralel)" : ""}\n\n${headerInfo}\n\nMohon tinjau dan tandatangani melalui sistem pengadaan.`
           : `✍️ *Pengajuan Siap Ditandatangani*\n\n${headerInfo}\n\nSudah ditandatangani oleh ${ctx.actorName || "pihak Mengetahui"}. Mohon lanjutkan tanda tangan Anda.`;
     } else if (
       ctx.event === "APPROVED" ||

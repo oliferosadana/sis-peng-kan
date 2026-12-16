@@ -105,6 +105,7 @@ export interface ProcurementRequest {
   cancelledAt?: string;
   requesterSignature: SignatureRecord;
   mengetahuiSlots: MengetahuiSlot[];
+  approvalMode?: "SEQUENTIAL" | "PARALLEL";
   externalSigners?: ExternalSigner[];
   areaManagerSignature?: SignatureRecord;
   createdAt: string;

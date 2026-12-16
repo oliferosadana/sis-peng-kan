@@ -264,6 +264,7 @@ function needsMySignature(req: ProcurementRequest, role: UserRole): boolean {
   const myIndex = slots.findIndex((s) => s.id === role);
   if (myIndex === -1) return false;
   if (slots[myIndex].signature) return false;
+  if (req.approvalMode === "PARALLEL") return true;
   return slots.slice(0, myIndex).every((prev) => Boolean(prev.signature));
 }
 

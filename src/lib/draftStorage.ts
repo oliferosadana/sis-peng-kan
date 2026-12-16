@@ -20,6 +20,7 @@ export interface ProcurementDraft {
   introParagraph: string;
   closingParagraph: string;
   selectedMengetahuiIds: string[];
+  approvalMode?: "SEQUENTIAL" | "PARALLEL";
   items: ProcurementItem[];
   useCustomTable: boolean;
   customTable: CustomTableData | null;

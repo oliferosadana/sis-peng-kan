@@ -180,9 +180,10 @@ export default function RequestDetailModal({
     myMengetahuiIndex !== -1 &&
     request.status === "PENDING" &&
     !mengetahuiSlots[myMengetahuiIndex].signature &&
-    mengetahuiSlots
-      .slice(0, myMengetahuiIndex)
-      .every((prev) => Boolean(prev.signature));
+    (request.approvalMode === "PARALLEL" ||
+      mengetahuiSlots
+        .slice(0, myMengetahuiIndex)
+        .every((prev) => Boolean(prev.signature)));
 
   const allMengetahuiSigned = mengetahuiSlots.every((s) =>
     Boolean(s.signature)

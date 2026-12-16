@@ -167,6 +167,10 @@ export default function ProcurementForm({
       return adminConfig.mengetahuiOptions.slice(0, 2).map((o) => o.id);
     }
   );
+  const [approvalMode, setApprovalMode] = useState<"SEQUENTIAL" | "PARALLEL">(
+    () =>
+      initialRequest?.approvalMode ?? seedDraft?.approvalMode ?? "SEQUENTIAL"
+  );
   const [items, setItems] = useState<ProcurementItem[]>(() =>
     initialRequest?.items?.length
       ? initialRequest.items
@@ -441,6 +445,7 @@ export default function ProcurementForm({
         signedAt: now,
       },
       mengetahuiSlots: buildMengetahuiSlots(),
+      approvalMode,
       externalSigners,
       createdAt: initialRequest?.createdAt ?? now,
       updatedAt: now,
@@ -463,6 +468,7 @@ export default function ProcurementForm({
       introParagraph,
       closingParagraph,
       selectedMengetahuiIds,
+      approvalMode,
       items,
       useCustomTable,
       customTable,
@@ -486,6 +492,7 @@ export default function ProcurementForm({
     introParagraph,
     closingParagraph,
     selectedMengetahuiIds,
+    approvalMode,
     items,
     useCustomTable,
     customTable,
@@ -1425,6 +1432,43 @@ export default function ProcurementForm({
                 <strong>Menyetujui (Otomatis):</strong>{" "}
                 {adminConfig.areaManagerConfig.defaultName} (
                 {adminConfig.areaManagerConfig.letterSubtitle})
+              </div>
+
+              {/* Alur Tanda Tangan: Berurutan vs Paralel */}
+              <div className="space-y-1.5 rounded-xl border border-stone-200 bg-[#faf8f5] p-3">
+                <p className="text-[11px] font-bold text-stone-700">
+                  Alur Tanda Tangan Mengetahui
+                </p>
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setApprovalMode("SEQUENTIAL")}
+                    className={`rounded-lg border px-2.5 py-2 text-left transition ${
+                      approvalMode === "SEQUENTIAL"
+                        ? "border-[#7c5843] bg-white font-semibold text-[#5c3e2e] shadow-2xs"
+                        : "border-stone-200 bg-white/60 text-stone-600 hover:bg-white"
+                    }`}
+                  >
+                    <div>Berurutan</div>
+                    <div className="text-[10px] font-normal text-stone-400">
+                      Satu per satu sesuai urutan
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setApprovalMode("PARALLEL")}
+                    className={`rounded-lg border px-2.5 py-2 text-left transition ${
+                      approvalMode === "PARALLEL"
+                        ? "border-[#2e6646] bg-white font-semibold text-[#2e6646] shadow-2xs"
+                        : "border-stone-200 bg-white/60 text-stone-600 hover:bg-white"
+                    }`}
+                  >
+                    <div>Paralel (Cepat)</div>
+                    <div className="text-[10px] font-normal text-stone-400">
+                      Bisa TTD bersamaan tanpa saling tunggu
+                    </div>
+                  </button>
+                </div>
               </div>
 
               {/* External Signers (Non-System Users) */}
