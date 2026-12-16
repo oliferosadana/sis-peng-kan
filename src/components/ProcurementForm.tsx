@@ -33,7 +33,10 @@ import { ScaledA4Preview } from "./A4DocumentPreview";
 import RichTextEditable from "./RichTextEditable";
 import CustomTableEditor, {
   createCustomTableFromStandard,
+  CustomTableGrid,
+  CustomTableToolbar,
   extractStandardFromCustomTable,
+  TableSelectionState,
 } from "./CustomTableEditor";
 import {
   AttachmentItem,
@@ -202,6 +205,11 @@ export default function ProcurementForm({
   const [customTable, setCustomTable] = useState<CustomTableData | null>(
     () => initialRequest?.customTable ?? seedDraft?.customTable ?? null
   );
+  const [tableSelection, setTableSelection] = useState<TableSelectionState>({
+    anchor: { r: 0, c: 0 },
+    focus: { r: 0, c: 0 },
+    rangePickMode: false,
+  });
   const [customTotalAmount, setCustomTotalAmount] = useState<number>(
     () => initialRequest?.totalAmount ?? seedDraft?.customTotalAmount ?? 0
   );
@@ -908,6 +916,18 @@ export default function ProcurementForm({
           )}
         </div>
 
+        {/* Custom Table Toolbar (shown below Word Ribbon ONLY when Custom Table is active) */}
+        {useCustomTable && customTable && (
+          <div className="border-b border-[#d8cfc2] bg-[#f4efe7] px-3 py-2 sm:px-5">
+            <CustomTableToolbar
+              value={customTable}
+              onChange={handleCustomTableChange}
+              selection={tableSelection}
+              onSelectionChange={setTableSelection}
+            />
+          </div>
+        )}
+
         {error && (
           <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-center text-xs font-semibold text-rose-700">
             {error}
@@ -1077,9 +1097,11 @@ export default function ProcurementForm({
 
                     {/* Editable A4 Table (Standard OR Full Custom) */}
                     {useCustomTable && customTable ? (
-                      <CustomTableEditor
+                      <CustomTableGrid
                         value={customTable}
                         onChange={handleCustomTableChange}
+                        selection={tableSelection}
+                        onSelectionChange={setTableSelection}
                         paperScale={paperScale}
                       />
                     ) : (

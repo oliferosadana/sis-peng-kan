@@ -26,6 +26,19 @@ import { formatRupiah } from "@/lib/format";
 import { stripHtmlToText } from "@/lib/richText";
 import RichTextEditable from "./RichTextEditable";
 
+export interface TableSelectionState {
+  anchor: { r: number; c: number };
+  focus: { r: number; c: number };
+  rangePickMode: boolean;
+}
+
+interface CustomTableSharedProps {
+  value: CustomTableData;
+  onChange: (next: CustomTableData) => void;
+  selection: TableSelectionState;
+  onSelectionChange: React.Dispatch<React.SetStateAction<TableSelectionState>>;
+}
+
 interface CustomTableEditorProps {
   value: CustomTableData;
   onChange: (next: CustomTableData) => void;
@@ -196,14 +209,13 @@ function normalizeWidths(widths: number[]): number[] {
   return widths.map((w) => Number(((w / sum) * 100).toFixed(2)));
 }
 
-export default function CustomTableEditor({
+export function CustomTableToolbar({
   value,
   onChange,
-  paperScale = 1,
-}: CustomTableEditorProps) {
-  const [anchor, setAnchor] = useState<{ r: number; c: number }>({ r: 0, c: 0 });
-  const [focus, setFocus] = useState<{ r: number; c: number }>({ r: 0, c: 0 });
-  const [rangePickMode, setRangePickMode] = useState(false);
+  selection,
+  onSelectionChange,
+}: CustomTableSharedProps) {
+  const { anchor, focus, rangePickMode } = selection;
 
   const rowCount = value.rows.length;
   const colCount = value.colWidths.length;
@@ -225,24 +237,16 @@ export default function CustomTableEditor({
   const activeCell =
     value.rows[safeAnchor.r]?.[safeAnchor.c] ?? { text: "" };
 
-  const handleCellSelect = (r: number, c: number, shiftKey: boolean) => {
-    if (shiftKey || rangePickMode) {
-      setFocus({ r, c });
-      if (rangePickMode) setRangePickMode(false);
-    } else {
-      setAnchor({ r, c });
-      setFocus({ r, c });
-    }
-  };
-
-  const updateCellText = (r: number, c: number, text: string) => {
-    const nextRows = value.rows.map((row, ri) =>
-      ri === r
-        ? row.map((cell, ci) => (ci === c ? { ...cell, text } : cell))
-        : row
-    );
-    onChange({ ...value, rows: nextRows });
-  };
+  const setAnchor = (next: { r: number; c: number }) =>
+    onSelectionChange((prev) => ({ ...prev, anchor: next }));
+  const setFocus = (next: { r: number; c: number }) =>
+    onSelectionChange((prev) => ({ ...prev, focus: next }));
+  const setRangePickMode = (updater: boolean | ((p: boolean) => boolean)) =>
+    onSelectionChange((prev) => ({
+      ...prev,
+      rangePickMode:
+        typeof updater === "function" ? updater(prev.rangePickMode) : updater,
+    }));
 
   const applyToSelected = (
     updater: (cell: CustomTableCell) => CustomTableCell
@@ -423,32 +427,6 @@ export default function CustomTableEditor({
     onChange({ ...value, rowHeights: next });
   };
 
-  const startColumnDrag = (colIdx: number, startX: number) => {
-    if (colIdx >= colCount - 1) return;
-    const initialWidths = [...value.colWidths];
-    const tablePxWidth = 670 * paperScale;
-
-    const onMove = (ev: MouseEvent) => {
-      const dx = ev.clientX - startX;
-      const deltaPct = (dx / tablePxWidth) * 100;
-      const wA = initialWidths[colIdx] + deltaPct;
-      const wB = initialWidths[colIdx + 1] - deltaPct;
-      if (wA < 5 || wB < 5) return;
-      const next = [...initialWidths];
-      next[colIdx] = Number(wA.toFixed(1));
-      next[colIdx + 1] = Number(wB.toFixed(1));
-      onChange({ ...value, colWidths: next });
-    };
-
-    const onUp = () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-    };
-
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-  };
-
   const activeColWidth = value.colWidths[safeAnchor.c] ?? 20;
   const activeRowHeight = value.rowHeights?.[safeAnchor.r] ?? 28;
   const canMergeRange = maxR > minR || maxC > minC;
@@ -456,9 +434,7 @@ export default function CustomTableEditor({
     (activeCell.colSpan ?? 1) > 1 || (activeCell.rowSpan ?? 1) > 1;
 
   return (
-    <div className="space-y-2 font-sans">
-      {/* Custom Table Controls Toolbar */}
-      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#d9cfc2] bg-[#faf7f2] p-2 text-[11px] text-stone-700">
+    <div className="flex flex-wrap items-center gap-1.5 font-sans text-[11px] text-stone-700">
         {/* Rows & Columns */}
         <div className="flex items-center gap-1 rounded-lg border border-[#e5dccf] bg-white px-1.5 py-1">
           <button
@@ -740,96 +716,188 @@ export default function CustomTableEditor({
             />
           </div>
         </div>
-      </div>
+    </div>
+  );
+}
 
-      {/* Column Width Drag Bar */}
-      <div className="flex w-full select-none items-center rounded-t border border-b-0 border-slate-300 bg-slate-100 text-[9px] font-semibold text-slate-500">
+export function CustomTableGrid({
+  value,
+  onChange,
+  selection,
+  onSelectionChange,
+  paperScale = 1,
+}: CustomTableSharedProps & { paperScale?: number }) {
+  const { anchor, focus, rangePickMode } = selection;
+  const rowCount = value.rows.length;
+  const colCount = value.colWidths.length;
+
+  const safeAnchor = {
+    r: Math.min(anchor.r, rowCount - 1),
+    c: Math.min(anchor.c, colCount - 1),
+  };
+  const safeFocus = {
+    r: Math.min(focus.r, rowCount - 1),
+    c: Math.min(focus.c, colCount - 1),
+  };
+
+  const minR = Math.min(safeAnchor.r, safeFocus.r);
+  const maxR = Math.max(safeAnchor.r, safeFocus.r);
+  const minC = Math.min(safeAnchor.c, safeFocus.c);
+  const maxC = Math.max(safeAnchor.c, safeFocus.c);
+
+  const handleCellSelect = (r: number, c: number, shiftKey: boolean) => {
+    if (shiftKey || rangePickMode) {
+      onSelectionChange((prev) => ({
+        ...prev,
+        focus: { r, c },
+        rangePickMode: false,
+      }));
+    } else {
+      onSelectionChange({
+        anchor: { r, c },
+        focus: { r, c },
+        rangePickMode: false,
+      });
+    }
+  };
+
+  const updateCellText = (r: number, c: number, text: string) => {
+    const nextRows = value.rows.map((row, ri) =>
+      ri === r
+        ? row.map((cell, ci) => (ci === c ? { ...cell, text } : cell))
+        : row
+    );
+    onChange({ ...value, rows: nextRows });
+  };
+
+  const startColumnDrag = (colIdx: number, startX: number) => {
+    if (colIdx >= colCount - 1) return;
+    const initialWidths = [...value.colWidths];
+    const tablePxWidth = 670 * paperScale;
+
+    const onMove = (ev: MouseEvent) => {
+      const dx = ev.clientX - startX;
+      const deltaPct = (dx / tablePxWidth) * 100;
+      const wA = initialWidths[colIdx] + deltaPct;
+      const wB = initialWidths[colIdx + 1] - deltaPct;
+      if (wA < 5 || wB < 5) return;
+      const next = [...initialWidths];
+      next[colIdx] = Number(wA.toFixed(1));
+      next[colIdx + 1] = Number(wB.toFixed(1));
+      onChange({ ...value, colWidths: next });
+    };
+
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
+  return (
+    <table
+      className="w-full table-fixed border-collapse bg-white/90 text-[11px]"
+      style={{ fontFamily: '"Times New Roman", Times, Georgia, serif' }}
+    >
+      <colgroup>
         {value.colWidths.map((w, ci) => (
-          <div
-            key={`col-guide-${ci}`}
-            style={{ width: `${w}%` }}
-            className="relative flex h-5 items-center justify-center border-r border-slate-300 last:border-r-0"
-          >
-            <span>
-              K{ci + 1} ({Math.round(w)}%)
-            </span>
-            {ci < colCount - 1 && (
-              <div
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  startColumnDrag(ci, e.clientX);
-                }}
-                className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize hover:bg-amber-400/70"
-                title="Geser untuk ubah lebar kolom"
-              />
-            )}
-          </div>
+          <col key={`colgroup-${ci}`} style={{ width: `${w}%` }} />
         ))}
-      </div>
-
-      {/* Actual Editable Custom Table */}
-      <table
-        className="w-full table-fixed border-collapse bg-white/90 text-[11px]"
-        style={{ fontFamily: '"Times New Roman", Times, Georgia, serif' }}
-      >
-        <colgroup>
-          {value.colWidths.map((w, ci) => (
-            <col key={`colgroup-${ci}`} style={{ width: `${w}%` }} />
-          ))}
-        </colgroup>
-        <tbody>
-          {value.rows.map((row, ri) => {
-            const minH = value.rowHeights?.[ri] ?? 28;
-            return (
-              <tr key={`ct-row-${ri}`} style={{ height: `${minH}px` }}>
-                {row.map((cell, ci) => {
-                  if (cell.hidden) return null;
-                  const isSelected =
-                    ri >= minR && ri <= maxR && ci >= minC && ci <= maxC;
-                  const textAlign = cell.align ?? "left";
-                  return (
-                    <td
-                      key={`ct-cell-${ri}-${ci}`}
-                      colSpan={cell.colSpan}
-                      rowSpan={cell.rowSpan}
-                      onClick={(e) => handleCellSelect(ri, ci, e.shiftKey)}
-                      style={{
-                        backgroundColor: cell.bgColor || "transparent",
-                        color: cell.textColor || "#0f172a",
-                        textAlign,
+      </colgroup>
+      <tbody>
+        {value.rows.map((row, ri) => {
+          const minH = value.rowHeights?.[ri] ?? 28;
+          return (
+            <tr key={`ct-row-${ri}`} style={{ height: `${minH}px` }}>
+              {row.map((cell, ci) => {
+                if (cell.hidden) return null;
+                const isSelected =
+                  ri >= minR && ri <= maxR && ci >= minC && ci <= maxC;
+                const textAlign = cell.align ?? "left";
+                const colSpan = cell.colSpan ?? 1;
+                const canResizeRight =
+                  ri === 0 && ci + colSpan - 1 < colCount - 1;
+                return (
+                  <td
+                    key={`ct-cell-${ri}-${ci}`}
+                    colSpan={cell.colSpan}
+                    rowSpan={cell.rowSpan}
+                    onClick={(e) => handleCellSelect(ri, ci, e.shiftKey)}
+                    style={{
+                      backgroundColor: cell.bgColor || "transparent",
+                      color: cell.textColor || "#0f172a",
+                      textAlign,
+                    }}
+                    className={`relative border border-slate-800 p-1 align-middle transition ${
+                      isSelected
+                        ? "ring-2 ring-inset ring-amber-500"
+                        : "hover:ring-1 hover:ring-inset hover:ring-amber-300"
+                    }`}
+                  >
+                    <RichTextEditable
+                      value={cell.text}
+                      onFocus={() => {
+                        if (!rangePickMode) {
+                          handleCellSelect(ri, ci, false);
+                        }
                       }}
-                      className={`border border-slate-800 p-1 align-middle transition ${
-                        isSelected
-                          ? "ring-2 ring-inset ring-amber-500"
-                          : "hover:ring-1 hover:ring-inset hover:ring-amber-300"
-                      }`}
-                    >
-                      <RichTextEditable
-                        value={cell.text}
-                        onFocus={() => {
-                          if (!rangePickMode) {
-                            handleCellSelect(ri, ci, false);
-                          }
+                      onChange={(html) => updateCellText(ri, ci, html)}
+                      className={`min-h-[1.3em]! px-0.5! py-0.5! leading-snug ${
+                        cell.bold ? "font-bold" : "font-normal"
+                      } ${cell.italic ? "italic" : ""}`}
+                    />
+                    {canResizeRight && (
+                      <div
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          startColumnDrag(ci + colSpan - 1, e.clientX);
                         }}
-                        onChange={(html) => updateCellText(ri, ci, html)}
-                        className={`min-h-[1.3em]! px-0.5! py-0.5! leading-snug ${
-                          cell.bold ? "font-bold" : "font-normal"
-                        } ${cell.italic ? "italic" : ""}`}
+                        className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize hover:bg-amber-400/60"
+                        title="Geser untuk ubah lebar kolom"
                       />
-                    </td>
-                  );
-                })}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <p className="text-[10px] text-slate-400">
-        Tips: Klik sel untuk edit. Gunakan <strong>Shift+Klik</strong> (atau
-        tombol <strong>Pilih Rentang</strong>) untuk memilih beberapa sel lalu
-        klik <strong>Merge</strong>. Geser garis pembatas di bar atas tabel untuk
-        atur lebar kolom.
-      </p>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+export default function CustomTableEditor({
+  value,
+  onChange,
+  paperScale = 1,
+}: CustomTableEditorProps) {
+  const [selection, setSelection] = useState<TableSelectionState>({
+    anchor: { r: 0, c: 0 },
+    focus: { r: 0, c: 0 },
+    rangePickMode: false,
+  });
+
+  return (
+    <div className="space-y-2 font-sans">
+      <div className="rounded-xl border border-[#d9cfc2] bg-[#faf7f2] p-2">
+        <CustomTableToolbar
+          value={value}
+          onChange={onChange}
+          selection={selection}
+          onSelectionChange={setSelection}
+        />
+      </div>
+      <CustomTableGrid
+        value={value}
+        onChange={onChange}
+        selection={selection}
+        onSelectionChange={setSelection}
+        paperScale={paperScale}
+      />
     </div>
   );
 }
