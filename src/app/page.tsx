@@ -64,6 +64,7 @@ import {
   UserRole,
 } from "@/types/procurement";
 import { formatDateTime, formatRupiah } from "@/lib/format";
+import { stripHtmlToText } from "@/lib/richText";
 
 const STORAGE_KEY = "office_procurement_requests_v3";
 
@@ -1220,7 +1221,7 @@ export default function HomePage() {
                           </span>
                         </div>
                         <h3 className="line-clamp-2 text-sm font-semibold text-stone-800">
-                          {req.title}
+                          {stripHtmlToText(req.title)}
                         </h3>
                         <p className="truncate text-xs text-stone-500">
                           {req.requesterName} • {req.division}

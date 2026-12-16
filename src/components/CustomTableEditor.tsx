@@ -23,6 +23,8 @@ import {
   ProcurementItem,
 } from "@/types/procurement";
 import { formatRupiah } from "@/lib/format";
+import { stripHtmlToText } from "@/lib/richText";
+import RichTextEditable from "./RichTextEditable";
 
 interface CustomTableEditorProps {
   value: CustomTableData;
@@ -157,10 +159,12 @@ export function extractStandardFromCustomTable(
     const row = rows[r];
     if (!row || row.length === 0) continue;
 
-    const col0 = (row[0]?.text ?? "").trim();
+    const col0 = stripHtmlToText(row[0]?.text ?? "");
     if (/^total$/i.test(col0)) {
       // Check col 4 or last non-hidden numeric cell for explicit total
-      const totalCandidate = row[4]?.text ?? row[row.length - 1]?.text ?? "";
+      const totalCandidate = stripHtmlToText(
+        row[4]?.text ?? row[row.length - 1]?.text ?? ""
+      );
       const digits = totalCandidate.replace(/[^\d]/g, "");
       if (digits) explicitTotal = Number(digits);
       continue;
@@ -168,19 +172,22 @@ export function extractStandardFromCustomTable(
 
     // Standard-like row mapping: col1=name, col2=qty+unit, col3=price, col5=purpose
     if (row.length >= 4 && !row[1]?.hidden) {
-      const name = (row[1]?.text ?? "").trim();
-      const qtyRaw = (row[2]?.text ?? "").trim();
+      const name = stripHtmlToText(row[1]?.text ?? "");
+      const qtyRaw = stripHtmlToText(row[2]?.text ?? "");
       const qtyMatch = qtyRaw.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
       const quantity = qtyMatch
         ? Math.max(1, Math.round(Number(qtyMatch[1].replace(",", "."))))
         : 1;
       const unit = qtyMatch && qtyMatch[2].trim() ? qtyMatch[2].trim() : "pcs";
 
-      const priceDigits = (row[3]?.text ?? "").replace(/[^\d]/g, "");
+      const priceDigits = stripHtmlToText(row[3]?.text ?? "").replace(
+        /[^\d]/g,
+        ""
+      );
       const estimatedPrice = priceDigits ? Number(priceDigits) : 0;
 
-      if (row[5] && !row[5].hidden && row[5].text.trim()) {
-        extractedPurpose = row[5].text.trim();
+      if (row[5] && !row[5].hidden && stripHtmlToText(row[5].text)) {
+        extractedPurpose = stripHtmlToText(row[5].text);
       }
 
       if (name || estimatedPrice > 0) {
@@ -813,6 +820,7 @@ export default function CustomTableEditor({
                       style={{
                         backgroundColor: cell.bgColor || "transparent",
                         color: cell.textColor || "#0f172a",
+                        textAlign,
                       }}
                       className={`border border-slate-800 p-1 align-middle transition ${
                         isSelected
@@ -820,26 +828,15 @@ export default function CustomTableEditor({
                           : "hover:ring-1 hover:ring-inset hover:ring-amber-300"
                       }`}
                     >
-                      <textarea
-                        rows={1}
+                      <RichTextEditable
                         value={cell.text}
-                        onFocus={(e) => {
+                        onFocus={() => {
                           if (!rangePickMode) {
                             handleCellSelect(ri, ci, false);
                           }
-                          e.currentTarget.style.height = "auto";
-                          e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
                         }}
-                        onChange={(e) => {
-                          e.currentTarget.style.height = "auto";
-                          e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
-                          updateCellText(ri, ci, e.target.value);
-                        }}
-                        style={{
-                          textAlign,
-                          color: cell.textColor || "#0f172a",
-                        }}
-                        className={`w-full resize-none overflow-hidden bg-transparent px-0.5 py-0.5 leading-snug outline-none ${
+                        onChange={(html) => updateCellText(ri, ci, html)}
+                        className={`min-h-[1.3em]! px-0.5! py-0.5! leading-snug ${
                           cell.bold ? "font-bold" : "font-normal"
                         } ${cell.italic ? "italic" : ""}`}
                       />

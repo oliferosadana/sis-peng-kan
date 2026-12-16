@@ -267,7 +267,7 @@ interface LetterPageSlice {
   isLast: boolean;
 }
 
-const LETTER_USABLE_HEIGHT_PX = 870;
+const LETTER_USABLE_HEIGHT_PX = 895;
 
 function estimateItemRowHeight(
   item: ProcurementRequest["items"][number] | null,
@@ -287,22 +287,23 @@ function paginateLetterPages(request: ProcurementRequest): LetterPageSlice[] {
 
   const introText =
     stripHtmlToText(request.introParagraph) ||
-    `Sehubungan dengan ${request.title}, kami mengajukan dana sebesar Rp 000.000.000 untuk ${request.purpose}.`;
-  const introLines = Math.max(2, Math.ceil(introText.length / 80));
-  const firstPageHeaderHeight = 220 + introLines * 18 + 44;
-  const continuationHeaderHeight = 24 + 44;
+    `Sehubungan dengan ${stripHtmlToText(request.title)}, kami mengajukan dana sebesar Rp 000.000.000 untuk ${request.purpose}.`;
+  const introLines = Math.max(1, Math.ceil(introText.length / 84));
+  const firstPageBaseHeader = 185 + introLines * 18;
+  const firstPageHeaderHeight = firstPageBaseHeader + 42;
+  const continuationHeaderHeight = 24 + 42;
 
   const closingText =
     stripHtmlToText(request.closingParagraph) ||
-    `Demikian pengajuan dana ini kami sampaikan. Kami mohon persetujuan Bapak agar ${request.title} dapat diproses. Atas perhatian dan persetujuannya, kami mengucapkan terima kasih.`;
-  const closingLines = Math.max(2, Math.ceil(closingText.length / 82));
+    `Demikian pengajuan dana ini kami sampaikan. Kami mohon persetujuan Bapak agar ${stripHtmlToText(request.title)} dapat diproses. Atas perhatian dan persetujuannya, kami mengucapkan terima kasih.`;
+  const closingLines = Math.max(1, Math.ceil(closingText.length / 84));
 
   const totalSigners =
     2 +
     (request.mengetahuiSlots?.length ?? 0) +
     (request.externalSigners?.length ?? 0);
-  const signatureCols = totalSigners >= 5 ? 3 : 2;
-  const signatureRows = Math.ceil(totalSigners / signatureCols);
+  // Grouped signature block lays signers horizontally on 1 row for <= 4 signers
+  const signatureRows = totalSigners >= 5 ? 2 : 1;
   const statusBannerHeight =
     (request.status === "REJECTED" && request.rejectionReason) ||
     request.status === "CANCELLED"
@@ -310,28 +311,39 @@ function paginateLetterPages(request: ProcurementRequest): LetterPageSlice[] {
       : 0;
 
   const lastPageFooterHeight =
-    34 + statusBannerHeight + 20 + closingLines * 18 + signatureRows * 116 + 24;
+    34 + statusBannerHeight + 16 + closingLines * 18 + signatureRows * 118 + 16;
 
-  // Custom Table pagination
+  // Custom Table pagination (does not have separate thead or extra TOTAL row)
   if (request.customTable) {
     const ct = request.customTable;
+    const ctHeaderH = firstPageBaseHeader;
+    const ctContHeaderH = 24;
+    const ctFooterH =
+      statusBannerHeight + 16 + closingLines * 18 + signatureRows * 118 + 16;
+
     const ctRowHeights = ct.rows.map((row, ri) => {
       const baseH = ct.rowHeights?.[ri] ?? 28;
-      const maxTextLines = row.reduce((mx, cell) => {
+      const maxTextLines = row.reduce((mx, cell, ci) => {
         if (cell.hidden) return mx;
-        const lines = (cell.text || "").split("\n").reduce((acc, ln) => {
-          return acc + Math.max(1, Math.ceil(ln.length / 24));
-        }, 0);
+        const span = cell.colSpan ?? 1;
+        let widthPct = 0;
+        for (let k = 0; k < span; k++) {
+          widthPct += ct.colWidths[ci + k] ?? 15;
+        }
+        const charsPerLine = Math.max(10, Math.round((widthPct / 100) * 86));
+        const plain = stripHtmlToText(cell.text);
+        const lines = plain
+          ? plain.split("\n").reduce((acc, ln) => {
+              return acc + Math.max(1, Math.ceil(ln.length / charsPerLine));
+            }, 0)
+          : 1;
         return Math.max(mx, lines);
       }, 1);
-      return Math.max(baseH, maxTextLines * 16 + 12);
+      return Math.max(baseH, maxTextLines * 16 + 10);
     });
     const totalCtHeight = ctRowHeights.reduce((s, h) => s + h, 0);
 
-    if (
-      firstPageHeaderHeight + totalCtHeight + lastPageFooterHeight <=
-      LETTER_USABLE_HEIGHT_PX
-    ) {
+    if (ctHeaderH + totalCtHeight + ctFooterH <= LETTER_USABLE_HEIGHT_PX) {
       return [
         {
           startIdx: 0,
@@ -345,7 +357,7 @@ function paginateLetterPages(request: ProcurementRequest): LetterPageSlice[] {
     }
 
     // If custom table fits on page 1 without footer, put table on page 1 and footer on page 2
-    if (firstPageHeaderHeight + totalCtHeight <= LETTER_USABLE_HEIGHT_PX) {
+    if (ctHeaderH + totalCtHeight <= LETTER_USABLE_HEIGHT_PX) {
       return [
         {
           startIdx: 0,
@@ -366,12 +378,12 @@ function paginateLetterPages(request: ProcurementRequest): LetterPageSlice[] {
       ];
     }
 
-    // Split custom rows across pages (avoiding splitting active rowSpan if possible)
+    // Split custom rows across pages
     const ctPages: { rows: CustomTableCell[][]; startIdx: number }[] = [];
     let cCursor = 0;
     while (cCursor < ct.rows.length) {
       const isFirst = ctPages.length === 0;
-      const headerH = isFirst ? firstPageHeaderHeight : continuationHeaderHeight;
+      const headerH = isFirst ? ctHeaderH : ctContHeaderH;
       const budget = Math.max(100, LETTER_USABLE_HEIGHT_PX - headerH);
       const start = cCursor;
       const sliceRows: CustomTableCell[][] = [];
@@ -387,13 +399,12 @@ function paginateLetterPages(request: ProcurementRequest): LetterPageSlice[] {
     }
 
     const lastCt = ctPages[ctPages.length - 1];
-    const lastCtHeader =
-      ctPages.length === 1 ? firstPageHeaderHeight : continuationHeaderHeight;
+    const lastCtHeader = ctPages.length === 1 ? ctHeaderH : ctContHeaderH;
     const lastCtH = lastCt.rows.reduce(
       (s, _, i) => s + (ctRowHeights[lastCt.startIdx + i] ?? 28),
       0
     );
-    if (lastCtHeader + lastCtH + lastPageFooterHeight > LETTER_USABLE_HEIGHT_PX) {
+    if (lastCtHeader + lastCtH + ctFooterH > LETTER_USABLE_HEIGHT_PX) {
       ctPages.push({ rows: [], startIdx: ct.rows.length });
     }
 
@@ -595,7 +606,15 @@ export function A4Sheet({
                     <div className="grid grid-cols-[68px_10px_1fr]">
                       <span>Perihal</span>
                       <span>:</span>
-                      <span>{request.title}</span>
+                      {hasRichHtml(request.title) ? (
+                        <span
+                          dangerouslySetInnerHTML={{
+                            __html: sanitizeRichHtml(request.title),
+                          }}
+                        />
+                      ) : (
+                        <span>{request.title}</span>
+                      )}
                     </div>
                     <div className="grid grid-cols-[68px_10px_1fr]">
                       <span>Lampiran</span>
@@ -611,21 +630,50 @@ export function A4Sheet({
                   {/* Recipient */}
                   <div className="pt-1 leading-snug">
                     <p className="font-bold">Kepada Yth,</p>
-                    <p className="font-bold italic">
-                      {request.recipientName ||
-                        `Bapak ${areaMgr.record?.signerName || "Eko Agung Suprobo"}`}
-                    </p>
-                    <p>
-                      {request.recipientTitle || "Area Manager Kalimantan (A6)"}
-                    </p>
+                    {hasRichHtml(request.recipientName) ? (
+                      <div
+                        className="font-bold italic"
+                        dangerouslySetInnerHTML={{
+                          __html: sanitizeRichHtml(request.recipientName),
+                        }}
+                      />
+                    ) : (
+                      <p className="font-bold italic">
+                        {request.recipientName ||
+                          `Bapak ${areaMgr.record?.signerName || "Eko Agung Suprobo"}`}
+                      </p>
+                    )}
+                    {hasRichHtml(request.recipientTitle) ? (
+                      <div
+                        dangerouslySetInnerHTML={{
+                          __html: sanitizeRichHtml(request.recipientTitle),
+                        }}
+                      />
+                    ) : (
+                      <p>
+                        {request.recipientTitle ||
+                          "Area Manager Kalimantan (A6)"}
+                      </p>
+                    )}
                     <p className="font-bold">Di tempat,</p>
                   </div>
 
                   {/* Opening */}
                   <div className="space-y-2 pt-1">
-                    <p className="font-bold">
-                      {request.openingGreeting || "Dengan Hormat,"}
-                    </p>
+                    {hasRichHtml(request.openingGreeting) ? (
+                      <div
+                        className="font-bold"
+                        dangerouslySetInnerHTML={{
+                          __html: sanitizeRichHtml(
+                            request.openingGreeting || ""
+                          ),
+                        }}
+                      />
+                    ) : (
+                      <p className="font-bold">
+                        {request.openingGreeting || "Dengan Hormat,"}
+                      </p>
+                    )}
                     {request.introParagraph ? (
                       hasRichHtml(request.introParagraph) ? (
                         <div
@@ -697,11 +745,19 @@ export function A4Sheet({
                                     color: cell.textColor || "#0f172a",
                                     textAlign: cell.align ?? "left",
                                   }}
-                                  className={`whitespace-pre-line border border-slate-800 px-2 py-1.5 align-middle leading-snug ${
+                                  className={`whitespace-pre-line border border-slate-800 px-2 py-1.5 align-middle leading-snug [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 ${
                                     cell.bold ? "font-bold" : "font-normal"
                                   } ${cell.italic ? "italic" : ""}`}
                                 >
-                                  {cell.text}
+                                  {hasRichHtml(cell.text) ? (
+                                    <div
+                                      dangerouslySetInnerHTML={{
+                                        __html: sanitizeRichHtml(cell.text),
+                                      }}
+                                    />
+                                  ) : (
+                                    cell.text
+                                  )}
                                 </td>
                               );
                             })}

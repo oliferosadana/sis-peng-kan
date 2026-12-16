@@ -1020,12 +1020,12 @@ export default function ProcurementForm({
                       <div className="grid grid-cols-[68px_10px_1fr] items-center">
                         <span>Perihal</span>
                         <span>:</span>
-                        <input
-                          type="text"
+                        <RichTextEditable
+                          singleLine
                           value={title}
-                          onChange={(e) => setTitle(e.target.value)}
+                          onChange={setTitle}
                           placeholder="Ketik perihal pengajuan di sini (wajib)..."
-                          className="w-full rounded bg-amber-50/40 px-1 font-bold placeholder:font-normal placeholder:italic placeholder:text-slate-400 outline-none hover:bg-amber-50/70 focus:bg-amber-50/90 focus:ring-1 focus:ring-amber-400"
+                          className="w-full bg-amber-50/40 font-bold"
                         />
                       </div>
 
@@ -1047,30 +1047,31 @@ export default function ProcurementForm({
                     {/* Recipient */}
                     <div className="pt-1 leading-snug">
                       <p className="font-bold">Kepada Yth,</p>
-                      <input
-                        type="text"
+                      <RichTextEditable
+                        singleLine
                         value={recipientName}
-                        onChange={(e) => setRecipientName(e.target.value)}
+                        onChange={setRecipientName}
                         placeholder="Nama Penerima"
-                        className="block w-full rounded bg-transparent px-1 font-bold italic outline-none hover:bg-amber-50/60 focus:bg-amber-50/80 focus:ring-1 focus:ring-amber-400"
+                        className="font-bold italic"
                       />
-                      <input
-                        type="text"
+                      <RichTextEditable
+                        singleLine
                         value={recipientTitle}
-                        onChange={(e) => setRecipientTitle(e.target.value)}
+                        onChange={setRecipientTitle}
                         placeholder="Jabatan Penerima"
-                        className="block w-full rounded bg-transparent px-1 outline-none hover:bg-amber-50/60 focus:bg-amber-50/80 focus:ring-1 focus:ring-amber-400"
+                        className="font-normal"
                       />
                       <p className="font-bold">Di tempat,</p>
                     </div>
 
                     {/* Opening Greeting + Word Rich Text Paragraph */}
                     <div className="space-y-1.5 pt-1">
-                      <input
-                        type="text"
+                      <RichTextEditable
+                        singleLine
                         value={openingGreeting}
-                        onChange={(e) => setOpeningGreeting(e.target.value)}
-                        className="block w-full rounded bg-transparent px-1 font-bold outline-none hover:bg-amber-50/60 focus:bg-amber-50/80 focus:ring-1 focus:ring-amber-400"
+                        onChange={setOpeningGreeting}
+                        placeholder="Dengan Hormat,"
+                        className="font-bold"
                       />
                       <RichTextEditable
                         value={introParagraph}

@@ -1,5 +1,6 @@
 import { DEFAULT_WAHA_CONFIG, WahaConfig } from "./adminConfig";
 import { formatRupiah } from "./format";
+import { stripHtmlToText } from "./richText";
 import { getServerSupabase } from "./supabaseServer";
 import { normalizeWhatsappNumber } from "./userAccounts";
 
@@ -206,7 +207,7 @@ export async function notifyProcurementEvent(
     ).sort((a, b) => a.sort_order - b.sort_order);
 
     const targetPhones = new Set<string>();
-    const headerInfo = `No: *${reqRow.request_number}*\nPerihal: *${reqRow.title}*\nPemohon: ${reqRow.requester_name} (${reqRow.division})\nTotal: *${formatRupiah(Number(reqRow.total_amount ?? 0))}*`;
+    const headerInfo = `No: *${reqRow.request_number}*\nPerihal: *${stripHtmlToText(reqRow.title)}*\nPemohon: ${reqRow.requester_name} (${reqRow.division})\nTotal: *${formatRupiah(Number(reqRow.total_amount ?? 0))}*`;
 
     let message = "";
 
