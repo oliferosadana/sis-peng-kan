@@ -31,6 +31,7 @@ import { ScaledA4Preview } from "./A4DocumentPreview";
 import RichTextEditable from "./RichTextEditable";
 import CustomTableEditor, {
   createCustomTableFromStandard,
+  extractStandardFromCustomTable,
 } from "./CustomTableEditor";
 import {
   AttachmentItem,
@@ -173,6 +174,9 @@ export default function ProcurementForm({
   );
   const [error, setError] = useState<string | null>(null);
 
+  // Track whether Standard Table (items/purpose) was modified since last Custom Table sync
+  const standardDirtyRef = useRef(false);
+
   // Responsive scaling for A4 Word sheet
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const [paperScale, setPaperScale] = useState(1);
@@ -240,6 +244,7 @@ export default function ProcurementForm({
   };
 
   const addItem = () => {
+    standardDirtyRef.current = true;
     setItems((prev) => [
       ...prev,
       {
@@ -254,6 +259,7 @@ export default function ProcurementForm({
 
   const removeItem = (id: string) => {
     if (items.length === 1) return;
+    standardDirtyRef.current = true;
     setItems((prev) => prev.filter((item) => item.id !== id));
   };
 
@@ -262,6 +268,7 @@ export default function ProcurementForm({
     field: keyof ProcurementItem,
     value: string | number
   ) => {
+    standardDirtyRef.current = true;
     setItems((prev) =>
       prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
     );
@@ -285,20 +292,52 @@ export default function ProcurementForm({
 
   const effectiveTotalAmount = useCustomTable ? customTotalAmount : totalAmount;
 
+  const handleCustomTableChange = (nextCt: CustomTableData) => {
+    setCustomTable(nextCt);
+    const extracted = extractStandardFromCustomTable(nextCt, items, purpose);
+    if (extracted.items.length > 0) {
+      setItems(extracted.items);
+    }
+    if (extracted.purpose !== purpose) {
+      setPurpose(extracted.purpose);
+    }
+    if (extracted.totalAmount > 0) {
+      setCustomTotalAmount(extracted.totalAmount);
+    }
+    standardDirtyRef.current = false;
+  };
+
   const handleToggleCustomTable = () => {
     if (!useCustomTable) {
       setCustomTable((prev) =>
-        prev ??
-        createCustomTableFromStandard(
-          items,
-          purpose,
-          showPurposeInTable,
-          totalAmount
-        )
+        !prev || standardDirtyRef.current
+          ? createCustomTableFromStandard(
+              items,
+              purpose,
+              showPurposeInTable,
+              totalAmount,
+              prev
+            )
+          : prev
       );
       setCustomTotalAmount(totalAmount);
+      standardDirtyRef.current = false;
       setUseCustomTable(true);
     } else {
+      if (customTable) {
+        const extracted = extractStandardFromCustomTable(
+          customTable,
+          items,
+          purpose
+        );
+        if (extracted.items.length > 0) {
+          setItems(extracted.items);
+        }
+        if (extracted.purpose) {
+          setPurpose(extracted.purpose);
+        }
+      }
+      standardDirtyRef.current = false;
       setUseCustomTable(false);
     }
   };
@@ -671,7 +710,10 @@ export default function ProcurementForm({
               <input
                 type="checkbox"
                 checked={showPurposeInTable}
-                onChange={(e) => setShowPurposeInTable(e.target.checked)}
+                onChange={(e) => {
+                  standardDirtyRef.current = true;
+                  setShowPurposeInTable(e.target.checked);
+                }}
                 className="h-3.5 w-3.5 accent-[#7c5843]"
               />
               Kolom Latar Belakang
@@ -819,7 +861,7 @@ export default function ProcurementForm({
                     {useCustomTable && customTable ? (
                       <CustomTableEditor
                         value={customTable}
-                        onChange={setCustomTable}
+                        onChange={handleCustomTableChange}
                         paperScale={paperScale}
                       />
                     ) : (
@@ -954,7 +996,10 @@ export default function ProcurementForm({
                                   <textarea
                                     rows={4}
                                     value={purpose}
-                                    onChange={(e) => setPurpose(e.target.value)}
+                                    onChange={(e) => {
+                  standardDirtyRef.current = true;
+                  setPurpose(e.target.value);
+                }}
                                     placeholder="Ketik latar belakang / tujuan pengajuan..."
                                     className="w-full resize-none rounded bg-amber-50/30 p-1 text-center outline-none focus:bg-amber-50/80"
                                   />
@@ -1589,7 +1634,10 @@ export default function ProcurementForm({
               <textarea
                 rows={2}
                 value={purpose}
-                onChange={(e) => setPurpose(e.target.value)}
+                onChange={(e) => {
+                  standardDirtyRef.current = true;
+                  setPurpose(e.target.value);
+                }}
                 placeholder="Jelaskan tujuan / kebutuhan pengajuan..."
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#7c5843]"
               />
@@ -1599,7 +1647,10 @@ export default function ProcurementForm({
               <input
                 type="checkbox"
                 checked={showPurposeInTable}
-                onChange={(e) => setShowPurposeInTable(e.target.checked)}
+                onChange={(e) => {
+                  standardDirtyRef.current = true;
+                  setShowPurposeInTable(e.target.checked);
+                }}
                 className="h-4 w-4 rounded accent-[#7c5843]"
               />
               <span>
@@ -1653,22 +1704,66 @@ export default function ProcurementForm({
             </div>
           </div>
 
-          {/* Section 5: Rincian Barang / Jasa */}
+          {/* Section 5: Rincian Barang / Jasa (Sinkron 2 Arah dengan Tabel Custom) */}
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-semibold text-slate-700">
                 Rincian Barang / Jasa *
               </label>
-              <button
-                type="button"
-                onClick={addItem}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#efe5da] px-2.5 py-1 text-xs font-medium text-[#6d4c3a] hover:bg-[#e5d5c3]"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Tambah Baris
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleToggleCustomTable}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                    useCustomTable
+                      ? "border-[#7c5843] bg-[#7c5843] text-white"
+                      : "border-[#d6c7b8] bg-white text-[#5c3e2e] hover:bg-[#f7f2ec]"
+                  }`}
+                >
+                  <Table2 className="h-3.5 w-3.5" />
+                  {useCustomTable ? "Mode Tabel Standar" : "Tabel Custom Penuh"}
+                </button>
+                {!useCustomTable && (
+                  <button
+                    type="button"
+                    onClick={addItem}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#efe5da] px-2.5 py-1 text-xs font-medium text-[#6d4c3a] hover:bg-[#e5d5c3]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Tambah Baris
+                  </button>
+                )}
+              </div>
             </div>
 
+            {useCustomTable && customTable ? (
+              <div className="space-y-2.5">
+                <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-2">
+                  <div className="min-w-[620px]">
+                    <CustomTableEditor
+                      value={customTable}
+                      onChange={handleCustomTableChange}
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between rounded-xl bg-stone-800 px-4 py-2.5 text-white">
+                  <span className="text-xs font-medium text-stone-300">
+                    Total Estimasi Dana (Rp)
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1000}
+                    value={customTotalAmount}
+                    onChange={(e) =>
+                      setCustomTotalAmount(Math.max(0, Number(e.target.value)))
+                    }
+                    className="w-36 rounded-lg bg-stone-700 px-2.5 py-1 text-right text-sm font-bold text-white outline-none focus:ring-1 focus:ring-amber-400"
+                  />
+                </div>
+              </div>
+            ) : (
+              <>
             <div className="space-y-2.5">
               {items.map((item, idx) => (
                 <div
@@ -1762,6 +1857,8 @@ export default function ProcurementForm({
                 {formatRupiah(totalAmount)}
               </span>
             </div>
+              </>
+            )}
           </div>
 
           <AttachmentUploader

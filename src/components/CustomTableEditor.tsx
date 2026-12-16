@@ -53,7 +53,8 @@ export function createCustomTableFromStandard(
   items: ProcurementItem[],
   purpose: string,
   showPurpose: boolean,
-  totalAmount: number
+  totalAmount: number,
+  existingCustom?: CustomTableData | null
 ): CustomTableData {
   const validItems =
     items.length > 0
@@ -127,10 +128,82 @@ export function createCustomTableFromStandard(
   ];
 
   const rows = [headerRow, ...itemRows, totalRow];
+  const preservedWidths =
+    existingCustom && existingCustom.colWidths.length === colWidths.length
+      ? existingCustom.colWidths
+      : colWidths;
   return {
-    colWidths,
+    colWidths: preservedWidths,
     rowHeights: rows.map((_, i) => (i === 0 ? 34 : 28)),
     rows,
+  };
+}
+
+export function extractStandardFromCustomTable(
+  ct: CustomTableData,
+  existingItems: ProcurementItem[],
+  fallbackPurpose: string
+): {
+  items: ProcurementItem[];
+  purpose: string;
+  totalAmount: number;
+} {
+  const rows = ct.rows ?? [];
+  const parsedItems: ProcurementItem[] = [];
+  let extractedPurpose = fallbackPurpose;
+  let explicitTotal = 0;
+
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row || row.length === 0) continue;
+
+    const col0 = (row[0]?.text ?? "").trim();
+    if (/^total$/i.test(col0)) {
+      // Check col 4 or last non-hidden numeric cell for explicit total
+      const totalCandidate = row[4]?.text ?? row[row.length - 1]?.text ?? "";
+      const digits = totalCandidate.replace(/[^\d]/g, "");
+      if (digits) explicitTotal = Number(digits);
+      continue;
+    }
+
+    // Standard-like row mapping: col1=name, col2=qty+unit, col3=price, col5=purpose
+    if (row.length >= 4 && !row[1]?.hidden) {
+      const name = (row[1]?.text ?? "").trim();
+      const qtyRaw = (row[2]?.text ?? "").trim();
+      const qtyMatch = qtyRaw.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+      const quantity = qtyMatch
+        ? Math.max(1, Math.round(Number(qtyMatch[1].replace(",", "."))))
+        : 1;
+      const unit = qtyMatch && qtyMatch[2].trim() ? qtyMatch[2].trim() : "pcs";
+
+      const priceDigits = (row[3]?.text ?? "").replace(/[^\d]/g, "");
+      const estimatedPrice = priceDigits ? Number(priceDigits) : 0;
+
+      if (row[5] && !row[5].hidden && row[5].text.trim()) {
+        extractedPurpose = row[5].text.trim();
+      }
+
+      if (name || estimatedPrice > 0) {
+        parsedItems.push({
+          id: existingItems[parsedItems.length]?.id ?? crypto.randomUUID(),
+          name,
+          quantity,
+          unit,
+          estimatedPrice,
+        });
+      }
+    }
+  }
+
+  const computedTotal = parsedItems.reduce(
+    (sum, item) => sum + item.quantity * item.estimatedPrice,
+    0
+  );
+
+  return {
+    items: parsedItems,
+    purpose: extractedPurpose,
+    totalAmount: computedTotal > 0 ? computedTotal : explicitTotal,
   };
 }
 
