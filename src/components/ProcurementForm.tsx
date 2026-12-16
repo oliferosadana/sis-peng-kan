@@ -35,6 +35,7 @@ import CustomTableEditor, {
 import {
   AttachmentItem,
   CustomTableData,
+  ExternalSigner,
   MengetahuiSlot,
   ProcurementItem,
   ProcurementRequest,
@@ -162,6 +163,14 @@ export default function ProcurementForm({
   const [customTotalAmount, setCustomTotalAmount] = useState<number>(
     () => initialRequest?.totalAmount ?? 0
   );
+  const [externalSigners, setExternalSigners] = useState<ExternalSigner[]>(
+    () => initialRequest?.externalSigners ?? []
+  );
+  const [extName, setExtName] = useState("");
+  const [extSubtitle, setExtSubtitle] = useState("");
+  const [extCategory, setExtCategory] = useState<"MENGETAHUI" | "MENYETUJUI">(
+    "MENGETAHUI"
+  );
   const [error, setError] = useState<string | null>(null);
 
   // Responsive scaling for A4 Word sheet
@@ -207,6 +216,27 @@ export default function ProcurementForm({
     setSelectedMengetahuiIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
+  };
+
+  const handleAddExternalSigner = () => {
+    const name = extName.trim();
+    const subtitle = extSubtitle.trim();
+    if (!name) return;
+    setExternalSigners((prev) => [
+      ...prev,
+      {
+        id: crypto.randomUUID(),
+        name,
+        subtitle: subtitle || "Pihak Eksternal",
+        category: extCategory,
+      },
+    ]);
+    setExtName("");
+    setExtSubtitle("");
+  };
+
+  const handleRemoveExternalSigner = (id: string) => {
+    setExternalSigners((prev) => prev.filter((s) => s.id !== id));
   };
 
   const addItem = () => {
@@ -331,6 +361,7 @@ export default function ProcurementForm({
         signedAt: now,
       },
       mengetahuiSlots: buildMengetahuiSlots(),
+      externalSigners,
       createdAt: initialRequest?.createdAt ?? now,
       updatedAt: now,
     };
@@ -380,8 +411,14 @@ export default function ProcurementForm({
   };
 
   const selectedMengetahui = buildMengetahuiSlots();
-  const totalSigners = 2 + selectedMengetahui.length;
-  const signatureGridCols = totalSigners >= 5 ? "grid-cols-3" : "grid-cols-2";
+  const externalMengetahui = externalSigners.filter(
+    (s) => s.category === "MENGETAHUI"
+  );
+  const externalMenyetujui = externalSigners.filter(
+    (s) => s.category === "MENYETUJUI"
+  );
+  const hasMengetahuiGroup =
+    selectedMengetahui.length > 0 || externalMengetahui.length > 0;
 
   const minRows = Math.max(3, items.length);
   const displayRows = Array.from(
@@ -573,7 +610,7 @@ export default function ProcurementForm({
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6c7b8] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5c3e2e] hover:bg-[#f7f2ec]"
           >
             <Users className="h-3.5 w-3.5 text-[#7c5843]" />
-            Penanda Tangan ({selectedMengetahui.length} Mengetahui)
+            Penanda Tangan ({selectedMengetahui.length + externalSigners.length})
           </button>
 
           {/* Attachments Picker */}
@@ -967,13 +1004,11 @@ export default function ProcurementForm({
                     </div>
                   </div>
 
-                  {/* Live Dynamic Signature Block */}
-                  <div
-                    className={`mt-6 grid ${signatureGridCols} gap-x-8 gap-y-4 pt-2`}
-                  >
-                    {/* Pemohon Clickable Slot */}
+                  {/* Live Grouped Dynamic Signature Block */}
+                  <div className="mt-6 flex flex-wrap items-start justify-around gap-x-6 gap-y-4 pt-2">
+                    {/* 1. Pemohon Clickable Slot */}
                     <div className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900">
-                      <p className="font-semibold">
+                      <p className="font-bold">
                         {adminConfig.pemohonConfig.signatureHeading}
                       </p>
                       <button
@@ -1007,43 +1042,89 @@ export default function ProcurementForm({
                       </p>
                     </div>
 
-                    {/* Selected Mengetahui Slots */}
-                    {selectedMengetahui.map((slot) => (
-                      <div
-                        key={slot.id}
-                        className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900"
-                      >
-                        <p className="font-semibold">Mengetahui,</p>
-                        <div className="my-1.5 flex h-16 w-40 items-center justify-center">
-                          <span className="font-sans text-[10px] italic text-slate-400">
-                            (Menunggu TTD)
-                          </span>
+                    {/* 2. Mengetahui Group (Single Heading) */}
+                    {hasMengetahuiGroup && (
+                      <div className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900">
+                        <p className="font-bold">Mengetahui,</p>
+                        <div className="flex flex-wrap items-start justify-center gap-x-6 gap-y-3">
+                          {selectedMengetahui.map((slot) => (
+                            <div
+                              key={slot.id}
+                              className="flex flex-col items-center text-center"
+                            >
+                              <div className="my-1.5 flex h-16 w-40 items-center justify-center">
+                                <span className="font-sans text-[10px] italic text-slate-400">
+                                  (Menunggu TTD)
+                                </span>
+                              </div>
+                              <p className="font-bold underline underline-offset-2">
+                                {slot.defaultName}
+                              </p>
+                              <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                                {slot.subtitle}
+                              </p>
+                            </div>
+                          ))}
+                          {externalMengetahui.map((ext) => (
+                            <div
+                              key={ext.id}
+                              className="flex flex-col items-center text-center"
+                            >
+                              <div className="my-1.5 flex h-16 w-40 items-center justify-center">
+                                <span className="font-sans text-[9.5px] italic text-slate-400">
+                                  (Eksternal / TTD Basah)
+                                </span>
+                              </div>
+                              <p className="font-bold underline underline-offset-2">
+                                {ext.name}
+                              </p>
+                              <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                                {ext.subtitle}
+                              </p>
+                            </div>
+                          ))}
                         </div>
-                        <p className="font-bold underline underline-offset-2">
-                          {slot.defaultName}
-                        </p>
-                        <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
-                          {slot.subtitle}
-                        </p>
                       </div>
-                    ))}
+                    )}
 
-                    {/* Area Manager Slot */}
+                    {/* 3. Menyetujui Group (Single Heading) */}
                     <div className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900">
-                      <p className="font-semibold">
+                      <p className="font-bold">
                         {adminConfig.areaManagerConfig.signatureHeading}
                       </p>
-                      <div className="my-1.5 flex h-16 w-40 items-center justify-center">
-                        <span className="font-sans text-[10px] italic text-slate-400">
-                          (Menunggu Persetujuan)
-                        </span>
+                      <div className="flex flex-wrap items-start justify-center gap-x-6 gap-y-3">
+                        <div className="flex flex-col items-center text-center">
+                          <div className="my-1.5 flex h-16 w-40 items-center justify-center">
+                            <span className="font-sans text-[10px] italic text-slate-400">
+                              (Menunggu Persetujuan)
+                            </span>
+                          </div>
+                          <p className="font-bold underline underline-offset-2">
+                            {adminConfig.areaManagerConfig.defaultName}
+                          </p>
+                          <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                            {adminConfig.areaManagerConfig.letterSubtitle}
+                          </p>
+                        </div>
+                        {externalMenyetujui.map((ext) => (
+                          <div
+                            key={ext.id}
+                            className="flex flex-col items-center text-center"
+                          >
+                            <div className="my-1.5 flex h-16 w-40 items-center justify-center">
+                              <span className="font-sans text-[9.5px] italic text-slate-400">
+                                (Eksternal / TTD Basah)
+                              </span>
+                            </div>
+                            <p className="font-bold underline underline-offset-2">
+                              {ext.name}
+                            </p>
+                            <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                              {ext.subtitle}
+                            </p>
+                          </div>
+                        ))}
                       </div>
-                      <p className="font-bold underline underline-offset-2">
-                        {adminConfig.areaManagerConfig.defaultName}
-                      </p>
-                      <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
-                        {adminConfig.areaManagerConfig.letterSubtitle}
-                      </p>
                     </div>
                   </div>
                 </div>
@@ -1112,6 +1193,96 @@ export default function ProcurementForm({
                 <strong>Menyetujui (Otomatis):</strong>{" "}
                 {adminConfig.areaManagerConfig.defaultName} (
                 {adminConfig.areaManagerConfig.letterSubtitle})
+              </div>
+
+              {/* External Signers (Non-System Users) */}
+              <div className="space-y-2.5 border-t border-stone-100 pt-3">
+                <div>
+                  <p className="text-xs font-bold text-stone-800">
+                    Penanda Tangan Eksternal (Non-Sistem)
+                  </p>
+                  <p className="text-[11px] text-stone-500">
+                    Untuk pihak luar / tanpa akun aplikasi (tanda tangan basah
+                    setelah dicetak)
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    value={extName}
+                    onChange={(e) => setExtName(e.target.value)}
+                    placeholder="Nama Lengkap"
+                    className="rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs outline-none focus:border-[#7c5843]"
+                  />
+                  <input
+                    type="text"
+                    value={extSubtitle}
+                    onChange={(e) => setExtSubtitle(e.target.value)}
+                    placeholder="Jabatan / Instansi"
+                    className="rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs outline-none focus:border-[#7c5843]"
+                  />
+                  <div className="flex gap-1.5">
+                    <select
+                      value={extCategory}
+                      onChange={(e) =>
+                        setExtCategory(
+                          e.target.value as "MENGETAHUI" | "MENYETUJUI"
+                        )
+                      }
+                      className="flex-1 rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs outline-none focus:border-[#7c5843]"
+                    >
+                      <option value="MENGETAHUI">Mengetahui</option>
+                      <option value="MENYETUJUI">Menyetujui</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleAddExternalSigner}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#efe5da] px-2.5 py-1.5 text-xs font-semibold text-[#5c3e2e] hover:bg-[#e5d5c3]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {externalSigners.length > 0 && (
+                  <div className="space-y-1.5">
+                    {externalSigners.map((ext) => (
+                      <div
+                        key={ext.id}
+                        className="flex items-center justify-between rounded-xl border border-stone-200 bg-[#faf8f5] px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-semibold text-stone-800">
+                            {ext.name}
+                          </span>{" "}
+                          <span className="text-[11px] text-stone-500">
+                            ({ext.subtitle})
+                          </span>
+                          <span
+                            className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              ext.category === "MENYETUJUI"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {ext.category === "MENYETUJUI"
+                              ? "Menyetujui"
+                              : "Mengetahui"}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveExternalSigner(ext.id)}
+                          className="text-rose-500 hover:text-rose-700"
+                          aria-label={`Hapus ${ext.name}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-end">

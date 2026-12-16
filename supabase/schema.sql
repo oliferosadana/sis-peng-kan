@@ -82,6 +82,7 @@ create table if not exists public.procurement_requests (
   cancelled_by text,
   cancelled_at timestamptz,
   requester_signature jsonb not null,
+  external_signers jsonb not null default '[]'::jsonb,
   area_manager_signature jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()

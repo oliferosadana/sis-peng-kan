@@ -32,6 +32,13 @@ export interface MengetahuiSlot {
   signature?: SignatureRecord;
 }
 
+export interface ExternalSigner {
+  id: string;
+  name: string;
+  subtitle: string;
+  category: "MENGETAHUI" | "MENYETUJUI";
+}
+
 export interface AttachmentItem {
   id: string;
   name: string;
@@ -98,6 +105,7 @@ export interface ProcurementRequest {
   cancelledAt?: string;
   requesterSignature: SignatureRecord;
   mengetahuiSlots: MengetahuiSlot[];
+  externalSigners?: ExternalSigner[];
   areaManagerSignature?: SignatureRecord;
   createdAt: string;
   updatedAt: string;

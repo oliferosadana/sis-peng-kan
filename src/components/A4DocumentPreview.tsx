@@ -209,16 +209,22 @@ function LetterSignatureSlot({
   roleSubtitle,
   signature,
   isDraft = false,
+  hideHeading = false,
+  isExternal = false,
 }: {
-  heading: string;
+  heading?: string;
   defaultName: string;
   roleSubtitle: string;
   signature?: SignatureRecord;
   isDraft?: boolean;
+  hideHeading?: boolean;
+  isExternal?: boolean;
 }) {
   return (
     <div className="flex flex-col items-center text-center">
-      <p className="text-[11px] font-bold text-slate-900">{heading}</p>
+      {!hideHeading && heading && (
+        <p className="text-[11px] font-bold text-slate-900">{heading}</p>
+      )}
       <div
         className={`my-1 flex h-[17mm] w-[42mm] items-center justify-center px-1 ${
           isDraft
@@ -235,7 +241,7 @@ function LetterSignatureSlot({
           />
         ) : (
           <span className="text-[9px] italic text-slate-300">
-            (Belum TTD)
+            {isExternal ? "" : "(Belum TTD)"}
           </span>
         )}
       </div>
@@ -291,7 +297,10 @@ function paginateLetterPages(request: ProcurementRequest): LetterPageSlice[] {
     `Demikian pengajuan dana ini kami sampaikan. Kami mohon persetujuan Bapak agar ${request.title} dapat diproses. Atas perhatian dan persetujuannya, kami mengucapkan terima kasih.`;
   const closingLines = Math.max(2, Math.ceil(closingText.length / 82));
 
-  const totalSigners = 2 + (request.mengetahuiSlots?.length ?? 0);
+  const totalSigners =
+    2 +
+    (request.mengetahuiSlots?.length ?? 0) +
+    (request.externalSigners?.length ?? 0);
   const signatureCols = totalSigners >= 5 ? 3 : 2;
   const signatureRows = Math.ceil(totalSigners / signatureCols);
   const statusBannerHeight =
@@ -538,8 +547,15 @@ export function A4Sheet({
   );
 
   const mengetahuiSlots = request.mengetahuiSlots ?? [];
-  const totalSigners = 2 + mengetahuiSlots.length;
-  const signatureGridCols = totalSigners >= 5 ? "grid-cols-3" : "grid-cols-2";
+  const externalSigners = request.externalSigners ?? [];
+  const externalMengetahui = externalSigners.filter(
+    (s) => s.category === "MENGETAHUI"
+  );
+  const externalMenyetujui = externalSigners.filter(
+    (s) => s.category === "MENYETUJUI"
+  );
+  const hasMengetahuiGroup =
+    mengetahuiSlots.length > 0 || externalMengetahui.length > 0;
 
   const showPurposeColumn = request.showPurposeInTable !== false;
   const letterPages = paginateLetterPages(request);
@@ -834,36 +850,83 @@ export function A4Sheet({
             </div>
 
             {slice.isLast ? (
-              /* Dynamic Signature Block (Pemohon + Selected Mengetahui + Area Manager) */
-              <div
-                className={`mt-4 grid ${signatureGridCols} gap-x-8 gap-y-4 pt-2`}
-              >
-                <LetterSignatureSlot
-                  heading={adminConfig.pemohonConfig.signatureHeading}
-                  defaultName={request.requesterName}
-                  roleSubtitle={request.division}
-                  signature={request.requesterSignature}
-                />
-                {mengetahuiSlots.map((slot) => {
-                  const resolved = getSignatureForRole(slot.id, slot.signature);
-                  return (
+              /* Grouped Signature Block (1 heading per category: Diajukan Oleh, Mengetahui, Menyetujui) */
+              <div className="mt-4 flex flex-wrap items-start justify-around gap-x-6 gap-y-4 pt-2">
+                {/* 1. Pemohon */}
+                <div className="flex flex-col items-center text-center">
+                  <p className="text-[11px] font-bold text-slate-900">
+                    {adminConfig.pemohonConfig.signatureHeading}
+                  </p>
+                  <LetterSignatureSlot
+                    hideHeading
+                    defaultName={request.requesterName}
+                    roleSubtitle={request.division}
+                    signature={request.requesterSignature}
+                  />
+                </div>
+
+                {/* 2. Mengetahui (Single Heading for all Mengetahui + External Mengetahui) */}
+                {hasMengetahuiGroup && (
+                  <div className="flex flex-col items-center text-center">
+                    <p className="text-[11px] font-bold text-slate-900">
+                      Mengetahui,
+                    </p>
+                    <div className="flex flex-wrap items-start justify-center gap-x-6 gap-y-3">
+                      {mengetahuiSlots.map((slot) => {
+                        const resolved = getSignatureForRole(
+                          slot.id,
+                          slot.signature
+                        );
+                        return (
+                          <LetterSignatureSlot
+                            key={slot.id}
+                            hideHeading
+                            defaultName={slot.defaultName}
+                            roleSubtitle={slot.subtitle}
+                            signature={resolved.record}
+                            isDraft={resolved.isDraft}
+                          />
+                        );
+                      })}
+                      {externalMengetahui.map((ext) => (
+                        <LetterSignatureSlot
+                          key={ext.id}
+                          hideHeading
+                          isExternal
+                          defaultName={ext.name}
+                          roleSubtitle={ext.subtitle}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 3. Menyetujui (Single Heading for Area Manager + External Menyetujui) */}
+                <div className="flex flex-col items-center text-center">
+                  <p className="text-[11px] font-bold text-slate-900">
+                    {adminConfig.areaManagerConfig.signatureHeading}
+                  </p>
+                  <div className="flex flex-wrap items-start justify-center gap-x-6 gap-y-3">
                     <LetterSignatureSlot
-                      key={slot.id}
-                      heading="Mengetahui,"
-                      defaultName={slot.defaultName}
-                      roleSubtitle={slot.subtitle}
-                      signature={resolved.record}
-                      isDraft={resolved.isDraft}
+                      hideHeading
+                      defaultName={adminConfig.areaManagerConfig.defaultName}
+                      roleSubtitle={
+                        adminConfig.areaManagerConfig.letterSubtitle
+                      }
+                      signature={areaMgr.record}
+                      isDraft={areaMgr.isDraft}
                     />
-                  );
-                })}
-                <LetterSignatureSlot
-                  heading={adminConfig.areaManagerConfig.signatureHeading}
-                  defaultName={adminConfig.areaManagerConfig.defaultName}
-                  roleSubtitle={adminConfig.areaManagerConfig.letterSubtitle}
-                  signature={areaMgr.record}
-                  isDraft={areaMgr.isDraft}
-                />
+                    {externalMenyetujui.map((ext) => (
+                      <LetterSignatureSlot
+                        key={ext.id}
+                        hideHeading
+                        isExternal
+                        defaultName={ext.name}
+                        roleSubtitle={ext.subtitle}
+                      />
+                    ))}
+                  </div>
+                </div>
               </div>
             ) : (
               <p className="text-right text-[10px] italic text-slate-500">

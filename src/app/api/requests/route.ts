@@ -4,6 +4,7 @@ import { notifyProcurementEvent } from "@/lib/wahaServer";
 import {
   AttachmentItem,
   CustomTableData,
+  ExternalSigner,
   MengetahuiSlot,
   ProcurementItem,
   ProcurementRequest,
@@ -45,6 +46,7 @@ interface DbRequestRow {
   cancelled_by: string | null;
   cancelled_at: string | null;
   requester_signature: SignatureRecord;
+  external_signers: ExternalSigner[] | null;
   area_manager_signature: SignatureRecord | null;
   created_at: string;
   updated_at: string;
@@ -145,6 +147,9 @@ function mapDbRequest(row: DbRequestRow): ProcurementRequest {
     cancelledAt: row.cancelled_at ?? undefined,
     requesterSignature: row.requester_signature,
     mengetahuiSlots,
+    externalSigners: Array.isArray(row.external_signers)
+      ? row.external_signers
+      : [],
     areaManagerSignature: row.area_manager_signature ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -243,6 +248,7 @@ export async function POST(req: Request) {
     cancelled_by: null,
     cancelled_at: null,
     requester_signature: body.requesterSignature,
+    external_signers: body.externalSigners ?? [],
     area_manager_signature: null,
     updated_at: new Date().toISOString(),
   });
