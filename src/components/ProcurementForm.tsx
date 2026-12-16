@@ -757,17 +757,17 @@ export default function ProcurementForm({
                 />
 
                 {/* Editable Document Content */}
-                <div className="relative z-10 flex min-h-[297mm] flex-col justify-between px-[16mm] pt-[50mm] pb-[22mm] text-[11.5px] leading-relaxed text-slate-900">
-                  <div className="space-y-4">
-                    {/* Top Right Date & City + Letter Metadata */}
+                <div className="relative z-10 flex min-h-[297mm] flex-col justify-between px-[16mm] pt-[36mm] pb-[22mm] text-[11.5px] leading-relaxed text-slate-900">
+                  <div className="space-y-3">
+                    {/* Top Left Date & City + Letter Metadata */}
                     <div className="space-y-0.5 font-bold">
-                      <div className="flex items-center justify-end gap-1 text-right">
+                      <div className="flex items-center justify-start gap-1 text-left">
                         <input
                           type="text"
                           value={city}
                           onChange={(e) => setCity(e.target.value)}
                           aria-label="Kota"
-                          className="w-28 rounded bg-transparent px-1 text-right font-bold outline-none hover:bg-amber-50/60 focus:bg-amber-50/80 focus:ring-1 focus:ring-amber-400"
+                          className="w-24 rounded bg-transparent px-1 text-left font-bold outline-none hover:bg-amber-50/60 focus:bg-amber-50/80 focus:ring-1 focus:ring-amber-400"
                         />
                         <span>,</span>
                         <input

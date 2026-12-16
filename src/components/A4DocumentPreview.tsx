@@ -267,7 +267,7 @@ interface LetterPageSlice {
   isLast: boolean;
 }
 
-const LETTER_USABLE_HEIGHT_PX = 820;
+const LETTER_USABLE_HEIGHT_PX = 870;
 
 function estimateItemRowHeight(
   item: ProcurementRequest["items"][number] | null,
@@ -577,13 +577,13 @@ export function A4Sheet({
           />
 
           {/* Document Content Area */}
-          <div className="relative z-10 flex h-full flex-col justify-between px-[16mm] pt-[50mm] pb-[22mm] text-[11.5px] leading-relaxed text-slate-900">
-            <div className="space-y-4">
+          <div className="relative z-10 flex h-full flex-col justify-between px-[16mm] pt-[36mm] pb-[22mm] text-[11.5px] leading-relaxed text-slate-900">
+            <div className="space-y-3">
               {slice.isFirst ? (
                 <>
-                  {/* Date (Top Right) & Letter Header */}
+                  {/* Date (Top Left) & Letter Header */}
                   <div className="space-y-0.5 font-bold">
-                    <p className="text-right">
+                    <p className="text-left">
                       {request.city || "Balikpapan"},{" "}
                       {formatLongDate(request.letterDate || request.createdAt)}
                     </p>
