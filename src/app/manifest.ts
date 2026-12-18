@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: " Sistem Informasi Pengajuan dan Realisasi Marketing",
-    short_name: "SIPRM",
+    short_name: "A6 SIPRIMA",
     description: "Sistem Informasi Pengajuan dan Realisasi Marketing",
     start_url: "/",
     display: "standalone",
