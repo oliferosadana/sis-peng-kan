@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Pengadaan Kantor Digital",
-    short_name: "Pengadaan",
-    description: "Sistem pengajuan dan pengadaan kantor berbasis digital",
+    name: " Sistem Informasi Pengajuan dan Realisasi Marketing",
+    short_name: "SIPRM",
+    description: "Sistem Informasi Pengajuan dan Realisasi Marketing",
     start_url: "/",
     display: "standalone",
     background_color: "#ffffff",

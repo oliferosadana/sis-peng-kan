@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Pengadaan Kantor Digital",
+  title: " Sistem Informasi Pengajuan dan Realisasi Marketing",
   description:
     "Aplikasi pengajuan dan pengadaan kantor dengan tanda tangan digital",
   icons: {
