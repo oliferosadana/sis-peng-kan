@@ -1392,40 +1392,51 @@ export default function ProcurementForm({
                   {/* Live Dynamic Signature Block */}
                   {signatureLayout === "AUTO" ? (
                     <div className="mt-6 flex flex-wrap items-start justify-evenly gap-x-4 gap-y-4 pt-2">
-                      {/* 1. Pemohon Clickable Slot */}
-                      <div className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900">
+                      {/* 1. Pemohon Clickable Slot (Full-box AFTER style) */}
+                      <div
+                        onClick={() => setShowSignatureModal(true)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setShowSignatureModal(true);
+                          }
+                        }}
+                        title="Klik untuk tanda tangan"
+                        className="relative flex w-[44mm] max-w-full cursor-pointer flex-col items-center rounded-lg border border-dashed border-[#c7b39f] bg-amber-50/40 px-2 py-2 text-center text-[11px] leading-tight text-slate-900 transition hover:bg-amber-50"
+                      >
                         <p className="font-bold">
                           {adminConfig.pemohonConfig.signatureHeading}
                         </p>
-                        <button
-                          type="button"
-                          onClick={() => setShowSignatureModal(true)}
-                          className="my-1.5 flex h-16 w-[38mm] max-w-full items-center justify-center rounded border border-dashed border-[#c7b39f] bg-amber-50/40 transition hover:bg-amber-50"
-                          title="Klik untuk tanda tangan"
-                        >
-                          {signatureUrl ? (
-                            /* eslint-disable-next-line @next/next/no-img-element */
-                            <img
-                              src={signatureUrl}
-                              alt="TTD Pemohon"
-                              className="max-h-14 max-w-full object-contain"
-                            />
-                          ) : (
+                        <div className="my-1.5 flex h-16 w-full items-center justify-center">
+                          {!signatureUrl && (
                             <span className="font-sans text-[10px] font-semibold text-[#7c5843]">
                               + Klik untuk Tanda Tangan
                             </span>
                           )}
-                        </button>
+                        </div>
                         <input
                           type="text"
                           value={requesterName}
                           onChange={(e) => setRequesterName(e.target.value)}
+                          onClick={(e) => e.stopPropagation()}
                           aria-label="Nama Pemohon"
-                          className="w-[38mm] max-w-full rounded bg-transparent text-center font-bold underline underline-offset-2 outline-none hover:bg-amber-50/60 focus:bg-amber-50/80"
+                          className="relative z-20 w-full rounded bg-transparent text-center font-bold underline underline-offset-2 outline-none hover:bg-amber-100/60 focus:bg-amber-100/80"
                         />
                         <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
                           {division}
                         </p>
+                        {signatureUrl && (
+                          <div className="pointer-events-none absolute inset-x-1 top-3 bottom-1 z-10 flex items-center justify-center">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={signatureUrl}
+                              alt="TTD Pemohon"
+                              className="max-h-full max-w-full object-contain"
+                            />
+                          </div>
+                        )}
                       </div>
 
                       {/* 2. Mengetahui Group (Single Heading) */}
@@ -1616,63 +1627,76 @@ export default function ProcurementForm({
                                 key={`live-sig-row-${rIdx}`}
                                 className="flex flex-wrap items-start justify-evenly gap-x-4 gap-y-4"
                               >
-                                {groups.map((grp, gIdx) => (
-                                  <div
-                                    key={`${grp.category}-${gIdx}`}
-                                    className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900"
-                                  >
-                                    {grp.showHeading ? (
+                                {groups.map((grp, gIdx) =>
+                                  grp.category === "PEMOHON" ? (
+                                    <div
+                                      key={`${grp.category}-${gIdx}`}
+                                      onClick={() => setShowSignatureModal(true)}
+                                      role="button"
+                                      tabIndex={0}
+                                      onKeyDown={(e) => {
+                                        if (
+                                          e.key === "Enter" ||
+                                          e.key === " "
+                                        ) {
+                                          e.preventDefault();
+                                          setShowSignatureModal(true);
+                                        }
+                                      }}
+                                      title="Klik untuk tanda tangan"
+                                      className="relative flex w-[44mm] max-w-full cursor-pointer flex-col items-center rounded-lg border border-dashed border-[#c7b39f] bg-amber-50/40 px-2 py-2 text-center text-[11px] leading-tight text-slate-900 transition hover:bg-amber-50"
+                                    >
                                       <p className="font-bold">{grp.heading}</p>
-                                    ) : (
-                                      <p
-                                        className="invisible font-bold"
-                                        aria-hidden="true"
-                                      >
-                                        &nbsp;
+                                      <div className="my-1.5 flex h-16 w-full items-center justify-center">
+                                        {!signatureUrl && (
+                                          <span className="font-sans text-[10px] font-semibold text-[#7c5843]">
+                                            + Klik untuk Tanda Tangan
+                                          </span>
+                                        )}
+                                      </div>
+                                      <input
+                                        type="text"
+                                        value={requesterName}
+                                        onChange={(e) =>
+                                          setRequesterName(e.target.value)
+                                        }
+                                        onClick={(e) => e.stopPropagation()}
+                                        aria-label="Nama Pemohon"
+                                        className="relative z-20 w-full rounded bg-transparent text-center font-bold underline underline-offset-2 outline-none hover:bg-amber-100/60 focus:bg-amber-100/80"
+                                      />
+                                      <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                                        {division}
                                       </p>
-                                    )}
-                                    <div className="flex flex-wrap items-start justify-evenly gap-x-4 gap-y-3">
-                                      {grp.items.map((item) =>
-                                        item.isPemohon ? (
-                                          <div
-                                            key={item.key}
-                                            className="flex flex-col items-center text-center"
-                                          >
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                setShowSignatureModal(true)
-                                              }
-                                              className="my-1.5 flex h-16 w-[38mm] max-w-full items-center justify-center rounded border border-dashed border-[#c7b39f] bg-amber-50/40 transition hover:bg-amber-50"
-                                              title="Klik untuk tanda tangan"
-                                            >
-                                              {signatureUrl ? (
-                                                /* eslint-disable-next-line @next/next/no-img-element */
-                                                <img
-                                                  src={signatureUrl}
-                                                  alt="TTD Pemohon"
-                                                  className="max-h-14 max-w-full object-contain"
-                                                />
-                                              ) : (
-                                                <span className="font-sans text-[10px] font-semibold text-[#7c5843]">
-                                                  + Klik untuk Tanda Tangan
-                                                </span>
-                                              )}
-                                            </button>
-                                            <input
-                                              type="text"
-                                              value={requesterName}
-                                              onChange={(e) =>
-                                                setRequesterName(e.target.value)
-                                              }
-                                              aria-label="Nama Pemohon"
-                                              className="w-[38mm] max-w-full rounded bg-transparent text-center font-bold underline underline-offset-2 outline-none hover:bg-amber-50/60 focus:bg-amber-50/80"
-                                            />
-                                            <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
-                                              {division}
-                                            </p>
-                                          </div>
-                                        ) : (
+                                      {signatureUrl && (
+                                        <div className="pointer-events-none absolute inset-x-1 top-3 bottom-1 z-10 flex items-center justify-center">
+                                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                                          <img
+                                            src={signatureUrl}
+                                            alt="TTD Pemohon"
+                                            className="max-h-full max-w-full object-contain"
+                                          />
+                                        </div>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <div
+                                      key={`${grp.category}-${gIdx}`}
+                                      className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900"
+                                    >
+                                      {grp.showHeading ? (
+                                        <p className="font-bold">
+                                          {grp.heading}
+                                        </p>
+                                      ) : (
+                                        <p
+                                          className="invisible font-bold"
+                                          aria-hidden="true"
+                                        >
+                                          &nbsp;
+                                        </p>
+                                      )}
+                                      <div className="flex flex-wrap items-start justify-evenly gap-x-4 gap-y-3">
+                                        {grp.items.map((item) => (
                                           <div
                                             key={item.key}
                                             className="flex flex-col items-center text-center"
@@ -1699,11 +1723,11 @@ export default function ProcurementForm({
                                               {item.subtitle}
                                             </p>
                                           </div>
-                                        )
-                                      )}
+                                        ))}
+                                      </div>
                                     </div>
-                                  </div>
-                                ))}
+                                  )
+                                )}
                               </div>
                             );
                           })}

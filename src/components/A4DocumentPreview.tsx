@@ -224,25 +224,18 @@ function LetterSignatureSlot({
   className?: string;
 }) {
   return (
-    <div className={`flex flex-col items-center text-center ${className}`}>
+    <div
+      className={`relative flex flex-col items-center text-center ${
+        isDraft
+          ? "rounded-lg border border-dashed border-blue-400 bg-blue-50/40 px-2 py-1.5"
+          : ""
+      } ${className}`}
+    >
       {!hideHeading && heading && (
         <p className="text-[11px] font-bold text-slate-900">{heading}</p>
       )}
-      <div
-        className={`my-1 flex h-[17mm] w-[38mm] max-w-full items-center justify-center px-1 ${
-          isDraft
-            ? "rounded border border-dashed border-blue-400 bg-blue-50/40"
-            : ""
-        }`}
-      >
-        {signature && signature.dataUrl ? (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img
-            src={signature.dataUrl}
-            alt={`TTD ${roleSubtitle}`}
-            className="max-h-full max-w-full object-contain"
-          />
-        ) : (
+      <div className="my-1 flex h-[17mm] w-[38mm] max-w-full items-center justify-center px-1">
+        {(!signature || !signature.dataUrl) && (
           <span className="text-[9px] italic text-slate-300">
             {isExternal ? "" : "(Belum TTD)"}
           </span>
@@ -256,6 +249,16 @@ function LetterSignatureSlot({
         <p className="mt-0.5 font-sans text-[8.5px] text-slate-500/70">
           {formatDateTime(signature.signedAt)}
         </p>
+      )}
+      {signature && signature.dataUrl && (
+        <div className="pointer-events-none absolute inset-x-0 top-2 bottom-1 z-10 flex items-center justify-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={signature.dataUrl}
+            alt={`TTD ${roleSubtitle}`}
+            className="max-h-full max-w-full object-contain"
+          />
+        </div>
       )}
     </div>
   );
