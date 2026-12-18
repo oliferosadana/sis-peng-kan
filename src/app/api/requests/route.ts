@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase, requireSessionUser } from "@/lib/supabaseServer";
+import { getClientIp, recordUserActivity } from "@/lib/activityLogger";
 import { notifyProcurementEvent } from "@/lib/wahaServer";
 import { matchesSignerSlot } from "@/lib/signerMatch";
 import {
@@ -332,6 +333,18 @@ export async function POST(req: Request) {
     requestId: body.id,
     event: "CREATED",
     actorName: user.name,
+  });
+
+  await recordUserActivity({
+    userId: user.id,
+    username: user.username,
+    userName: user.name,
+    roleId: user.roleId,
+    category: "REQUEST",
+    action: "CREATE_REQUEST",
+    description: `Mengajukan pengadaan ${body.requestNumber}: "${body.title}".`,
+    targetId: body.id,
+    ipAddress: getClientIp(req),
   });
 
   return NextResponse.json({ ok: true });

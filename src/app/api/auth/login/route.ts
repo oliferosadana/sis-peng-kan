@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { getClientIp, recordUserActivity } from "@/lib/activityLogger";
 import {
   buildSessionCookieHeader,
   hashPassword,
@@ -39,7 +40,17 @@ export async function POST(req: Request) {
       );
     }
 
+    const ipAddress = getClientIp(req);
     if (!data) {
+      await recordUserActivity({
+        username,
+        userName: username,
+        roleId: "UNKNOWN",
+        category: "AUTH",
+        action: "LOGIN_FAILED",
+        description: `Percobaan login gagal: username "${username}" tidak ditemukan.`,
+        ipAddress,
+      });
       return NextResponse.json(
         { error: "Username tidak ditemukan." },
         { status: 401 }
@@ -47,6 +58,16 @@ export async function POST(req: Request) {
     }
 
     if (!data.active) {
+      await recordUserActivity({
+        userId: data.id,
+        username: data.username,
+        userName: data.name,
+        roleId: data.role_id,
+        category: "AUTH",
+        action: "LOGIN_FAILED",
+        description: "Percobaan login ditolak: akun dinonaktifkan Admin.",
+        ipAddress,
+      });
       return NextResponse.json(
         { error: "Akun ini dinonaktifkan oleh Admin." },
         { status: 403 }
@@ -55,6 +76,16 @@ export async function POST(req: Request) {
 
     const check = await verifyPassword(password, data.password_hash);
     if (!check.valid) {
+      await recordUserActivity({
+        userId: data.id,
+        username: data.username,
+        userName: data.name,
+        roleId: data.role_id,
+        category: "AUTH",
+        action: "LOGIN_FAILED",
+        description: "Percobaan login gagal: password salah.",
+        ipAddress,
+      });
       return NextResponse.json({ error: "Password salah." }, { status: 401 });
     }
 
@@ -68,6 +99,16 @@ export async function POST(req: Request) {
     }
 
     const token = await signSessionToken(data.id, data.role_id);
+    await recordUserActivity({
+      userId: data.id,
+      username: data.username,
+      userName: data.name,
+      roleId: data.role_id,
+      category: "AUTH",
+      action: "LOGIN_SUCCESS",
+      description: `Login berhasil (${data.division}).`,
+      ipAddress,
+    });
     const res = NextResponse.json({
       user: {
         id: data.id,

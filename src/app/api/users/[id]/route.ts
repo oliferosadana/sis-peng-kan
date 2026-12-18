@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase, requireSessionUser } from "@/lib/supabaseServer";
+import { getClientIp, recordUserActivity } from "@/lib/activityLogger";
 import { hashPassword } from "@/lib/security";
 import {
   isValidWhatsappNumber,
@@ -80,6 +81,17 @@ export async function PATCH(
       : error.message;
     return NextResponse.json({ error: msg }, { status: 500 });
   }
+  await recordUserActivity({
+    userId: user.id,
+    username: user.username,
+    userName: user.name,
+    roleId: user.roleId,
+    category: "ADMIN",
+    action: "UPDATE_USER",
+    description: `Memperbarui data user ID ${id}.`,
+    targetId: id,
+    ipAddress: getClientIp(req),
+  });
   return NextResponse.json({ ok: true });
 }
 
@@ -108,5 +120,16 @@ export async function DELETE(
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
+  await recordUserActivity({
+    userId: user.id,
+    username: user.username,
+    userName: user.name,
+    roleId: user.roleId,
+    category: "ADMIN",
+    action: "DELETE_USER",
+    description: `Menghapus akun user ID ${id}.`,
+    targetId: id,
+    ipAddress: getClientIp(req),
+  });
   return NextResponse.json({ ok: true });
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase, requireSessionUser } from "@/lib/supabaseServer";
+import { getClientIp, recordUserActivity } from "@/lib/activityLogger";
 import { hashPassword } from "@/lib/security";
 import {
   isValidWhatsappNumber,
@@ -106,6 +107,18 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
+
+  await recordUserActivity({
+    userId: user.id,
+    username: user.username,
+    userName: user.name,
+    roleId: user.roleId,
+    category: "ADMIN",
+    action: "CREATE_USER",
+    description: `Menambahkan akun user "${data.name}" (@${data.username}, role: ${data.role_id}).`,
+    targetId: data.id,
+    ipAddress: getClientIp(req),
+  });
 
   return NextResponse.json({
     user: {

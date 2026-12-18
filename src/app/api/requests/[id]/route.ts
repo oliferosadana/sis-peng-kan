@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase, requireSessionUser } from "@/lib/supabaseServer";
+import { getClientIp, recordUserActivity } from "@/lib/activityLogger";
 import { notifyProcurementEvent } from "@/lib/wahaServer";
 import { AttachmentItem, SignatureRecord } from "@/types/procurement";
 
@@ -36,7 +37,7 @@ export async function PATCH(
   const supabase = getServerSupabase();
   const { data: existing, error: fetchErr } = await supabase
     .from("procurement_requests")
-    .select("id, requester_id, requester_name, status")
+    .select("id, request_number, title, requester_id, requester_name, status")
     .eq("id", id)
     .maybeSingle();
 
@@ -46,6 +47,8 @@ export async function PATCH(
       { status: 404 }
     );
   }
+  const ipAddress = getClientIp(req);
+  const reqLabel = `${existing.request_number} ("${existing.title}")`;
 
   if (body.action === "SIGN" && body.signature) {
     if (user.roleId === "ADMIN") {
@@ -71,6 +74,17 @@ export async function PATCH(
         requestId: id,
         event: "APPROVED",
         actorName: user.name,
+      });
+      await recordUserActivity({
+        userId: user.id,
+        username: user.username,
+        userName: user.name,
+        roleId: user.roleId,
+        category: "SIGN",
+        action: "APPROVE_REQUEST",
+        description: `Menyetujui & menandatangani pengajuan ${reqLabel}.`,
+        targetId: id,
+        ipAddress,
       });
       return NextResponse.json({ ok: true });
     }
@@ -103,6 +117,17 @@ export async function PATCH(
       requestId: id,
       event: "MENGETAHUI_SIGNED",
       actorName: user.name,
+    });
+    await recordUserActivity({
+      userId: user.id,
+      username: user.username,
+      userName: user.name,
+      roleId: user.roleId,
+      category: "SIGN",
+      action: "SIGN_MENGETAHUI",
+      description: `Menandatangani pengajuan ${reqLabel}.`,
+      targetId: id,
+      ipAddress,
     });
     return NextResponse.json({ ok: true });
   }
@@ -142,6 +167,17 @@ export async function PATCH(
       actorName: user.name,
       note: body.note ?? "",
     });
+    await recordUserActivity({
+      userId: user.id,
+      username: user.username,
+      userName: user.name,
+      roleId: user.roleId,
+      category: "REQUEST",
+      action: "REVISION_REQUEST",
+      description: `Meminta revisi pengajuan ${reqLabel}${body.note ? `: ${body.note}` : "."}`,
+      targetId: id,
+      ipAddress,
+    });
     return NextResponse.json({ ok: true });
   }
 
@@ -166,6 +202,17 @@ export async function PATCH(
       event: "REJECTED",
       actorName: user.name,
       note: body.note ?? "",
+    });
+    await recordUserActivity({
+      userId: user.id,
+      username: user.username,
+      userName: user.name,
+      roleId: user.roleId,
+      category: "REQUEST",
+      action: "REJECT_REQUEST",
+      description: `Menolak pengajuan ${reqLabel}${body.note ? `: ${body.note}` : "."}`,
+      targetId: id,
+      ipAddress,
     });
     return NextResponse.json({ ok: true });
   }
@@ -197,6 +244,17 @@ export async function PATCH(
       actorName: user.name,
       note: body.note ?? "",
     });
+    await recordUserActivity({
+      userId: user.id,
+      username: user.username,
+      userName: user.name,
+      roleId: user.roleId,
+      category: "REQUEST",
+      action: "CANCEL_REQUEST",
+      description: `Membatalkan pengajuan ${reqLabel}${body.note ? `: ${body.note}` : "."}`,
+      targetId: id,
+      ipAddress,
+    });
     return NextResponse.json({ ok: true });
   }
 
@@ -214,6 +272,17 @@ export async function PATCH(
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
+    await recordUserActivity({
+      userId: user.id,
+      username: user.username,
+      userName: user.name,
+      roleId: user.roleId,
+      category: "REQUEST",
+      action: "PURCHASED_REQUEST",
+      description: `Menandai selesai/dibeli pada pengajuan ${reqLabel}.`,
+      targetId: id,
+      ipAddress,
+    });
     return NextResponse.json({ ok: true });
   }
 
@@ -268,7 +337,7 @@ export async function DELETE(
   const supabase = getServerSupabase();
   const { data: existing } = await supabase
     .from("procurement_requests")
-    .select("id, requester_id, status")
+    .select("id, request_number, title, requester_id, status")
     .eq("id", id)
     .maybeSingle();
 
@@ -293,5 +362,16 @@ export async function DELETE(
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
+  await recordUserActivity({
+    userId: user.id,
+    username: user.username,
+    userName: user.name,
+    roleId: user.roleId,
+    category: "REQUEST",
+    action: "DELETE_REQUEST",
+    description: `Menghapus pengajuan ${existing.request_number} ("${existing.title}").`,
+    targetId: id,
+    ipAddress: getClientIp(req),
+  });
   return NextResponse.json({ ok: true });
 }

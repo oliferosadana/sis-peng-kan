@@ -23,6 +23,8 @@ import {
   MessageCircle,
   Send,
   Wifi,
+  Activity,
+  RefreshCw,
 } from "lucide-react";
 import {
   AdminConfig,
@@ -95,6 +97,53 @@ export default function AdminPage() {
   } | null>(null);
   const [wahaBusy, setWahaBusy] = useState(false);
 
+  // User Activity Logs state
+  interface AdminActivityLog {
+    id: string;
+    userId: string | null;
+    username: string;
+    userName: string;
+    roleId: string;
+    category: string;
+    action: string;
+    description: string;
+    targetId: string | null;
+    ipAddress: string | null;
+    createdAt: string;
+  }
+  const [activityLogs, setActivityLogs] = useState<AdminActivityLog[]>([]);
+  const [logCategoryFilter, setLogCategoryFilter] = useState<string>("ALL");
+  const [logSearch, setLogSearch] = useState("");
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [logsError, setLogsError] = useState<string | null>(null);
+
+  const loadActivityLogs = async (categoryOverride?: string) => {
+    const cat = categoryOverride ?? logCategoryFilter;
+    setLogsLoading(true);
+    setLogsError(null);
+    try {
+      const res = await fetch(
+        `/api/logs?category=${encodeURIComponent(cat)}&limit=150`,
+        { cache: "no-store" }
+      );
+      const data = (await res.json()) as {
+        logs?: AdminActivityLog[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setLogsError(data.error || "Gagal memuat log aktivitas user.");
+        return;
+      }
+      setActivityLogs(data.logs ?? []);
+    } catch (err) {
+      setLogsError(
+        err instanceof Error ? err.message : "Gagal memuat log aktivitas."
+      );
+    } finally {
+      setLogsLoading(false);
+    }
+  };
+
   useEffect(() => {
     let active = true;
     (async () => {
@@ -115,6 +164,9 @@ export default function AdminPage() {
         setNewUserDivision(loadedConfig.divisions[0] ?? "Operasional");
         setUsers(loadedUsers);
         setRequests(loadedRequests);
+        if (sessionRes.user?.roleId === ADMIN_ROLE_ID) {
+          void loadActivityLogs("ALL");
+        }
       } finally {
         if (active) setHydrated(true);
       }
@@ -122,6 +174,7 @@ export default function AdminPage() {
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const showToast = (msg: string) => {
@@ -1559,6 +1612,191 @@ export default function AdminPage() {
               ))}
             </div>
           )}
+        </section>
+
+        {/* 7. Log Aktivitas User */}
+        <section className="rounded-2xl border border-[#ebe3d9] bg-white p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f2ece4] pb-3">
+            <div className="flex items-center gap-2">
+              <Activity className="h-4 w-4 text-[#7c5843]" />
+              <div>
+                <h2 className="text-sm font-bold text-stone-800">
+                  Log Aktivitas User ({activityLogs.length})
+                </h2>
+                <p className="text-[11px] text-stone-500">
+                  Rekam jejak login, pengajuan, tanda tangan, dan perubahan admin
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => loadActivityLogs()}
+                disabled={logsLoading}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#e6ddd2] bg-[#faf8f5] px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-[#f2ece4] disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${logsLoading ? "animate-spin" : ""}`}
+                />
+                Refresh
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (
+                    !confirm(
+                      "Hapus log aktivitas yang lebih lama dari 30 hari?"
+                    )
+                  )
+                    return;
+                  const res = await fetch("/api/logs?mode=old", {
+                    method: "DELETE",
+                  });
+                  if (res.ok) {
+                    showToast("Log lebih dari 30 hari berhasil dibersihkan.");
+                    void loadActivityLogs();
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Bersihkan &gt;30 Hari
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "ALL", label: "Semua" },
+                  { id: "AUTH", label: "Autentikasi" },
+                  { id: "REQUEST", label: "Pengajuan" },
+                  { id: "SIGN", label: "Tanda Tangan" },
+                  { id: "ADMIN", label: "Admin" },
+                ] as const
+              ).map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => {
+                    setLogCategoryFilter(cat.id);
+                    void loadActivityLogs(cat.id);
+                  }}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                    logCategoryFilter === cat.id
+                      ? "border-[#7c5843] bg-[#7c5843] text-white"
+                      : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
+              <input
+                type="text"
+                value={logSearch}
+                onChange={(e) => setLogSearch(e.target.value)}
+                placeholder="Cari user, aksi, deskripsi, IP..."
+                className="w-full rounded-xl border border-[#e6ddd2] bg-[#faf8f5] py-1.5 pl-8 pr-3 text-xs text-stone-800 outline-none focus:border-[#7c5843] focus:bg-white"
+              />
+            </div>
+          </div>
+
+          {logsError && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+              {logsError} — Pastikan SQL migrasi{" "}
+              <code>supabase/add_user_logs_table.sql</code> sudah dijalankan di
+              Supabase Studio.
+            </div>
+          )}
+
+          {(() => {
+            const q = logSearch.trim().toLowerCase();
+            const filteredLogs = q
+              ? activityLogs.filter(
+                  (l) =>
+                    l.username.toLowerCase().includes(q) ||
+                    l.userName.toLowerCase().includes(q) ||
+                    l.action.toLowerCase().includes(q) ||
+                    l.description.toLowerCase().includes(q) ||
+                    (l.ipAddress ?? "").toLowerCase().includes(q)
+                )
+              : activityLogs;
+
+            if (filteredLogs.length === 0) {
+              return (
+                <p className="py-6 text-center text-xs text-stone-400">
+                  {logsLoading
+                    ? "Memuat log aktivitas user..."
+                    : "Belum ada catatan log aktivitas user."}
+                </p>
+              );
+            }
+
+            return (
+              <div className="max-h-96 overflow-auto rounded-xl border border-[#ebe3d9]">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="sticky top-0 bg-[#faf8f5] text-[11px] font-semibold text-stone-600">
+                    <tr className="border-b border-[#ebe3d9]">
+                      <th className="px-3 py-2">Waktu</th>
+                      <th className="px-3 py-2">User</th>
+                      <th className="px-3 py-2">Kategori</th>
+                      <th className="px-3 py-2">Aktivitas</th>
+                      <th className="px-3 py-2">IP</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#f2ece4]">
+                    {filteredLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-[#faf8f5]/70">
+                        <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-stone-500">
+                          {formatDateTime(log.createdAt)}
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="font-semibold text-stone-800">
+                            {log.userName}
+                          </div>
+                          <div className="text-[10.5px] text-stone-500">
+                            @{log.username} • {log.roleId}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2">
+                          <span
+                            className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              log.category === "AUTH"
+                                ? log.action === "LOGIN_FAILED"
+                                  ? "bg-rose-100 text-rose-700"
+                                  : "bg-sky-100 text-sky-700"
+                                : log.category === "SIGN"
+                                  ? "bg-emerald-100 text-emerald-700"
+                                  : log.category === "ADMIN"
+                                    ? "bg-amber-100 text-amber-800"
+                                    : "bg-stone-100 text-stone-700"
+                            }`}
+                          >
+                            {log.category}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2">
+                          <span className="mr-1.5 font-mono text-[10px] font-semibold text-stone-500">
+                            [{log.action}]
+                          </span>
+                          <span className="text-stone-700">
+                            {log.description}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 font-mono text-[10.5px] text-stone-400">
+                          {log.ipAddress || "-"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
         </section>
       </main>
     </div>

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase, requireSessionUser } from "@/lib/supabaseServer";
+import { getClientIp, recordUserActivity } from "@/lib/activityLogger";
 import {
   AdminConfig,
   DEFAULT_ADMIN_CONFIG,
@@ -93,6 +94,16 @@ export async function PUT(req: Request) {
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
+    await recordUserActivity({
+      userId: user.id,
+      username: user.username,
+      userName: user.name,
+      roleId: user.roleId,
+      category: "ADMIN",
+      action: "UPDATE_CONFIG",
+      description: "Memperbarui pengaturan sistem / WAHA Gateway.",
+      ipAddress: getClientIp(req),
+    });
     return NextResponse.json({ config });
   } catch (err) {
     return NextResponse.json(
