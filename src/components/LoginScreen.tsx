@@ -6,6 +6,35 @@ import { UserAccount } from "@/lib/userAccounts";
 import { authenticateUserRemote } from "@/lib/dataService";
 import { AdminConfig } from "@/lib/adminConfig";
 
+const REMEMBER_CREDENTIALS_KEY = "siprima_remember_credentials";
+
+function loadRememberedCredentials(): {
+  username: string;
+  password: string;
+  rememberMe: boolean;
+} {
+  if (typeof window === "undefined") {
+    return { username: "", password: "", rememberMe: false };
+  }
+  try {
+    const raw = localStorage.getItem(REMEMBER_CREDENTIALS_KEY);
+    if (!raw) return { username: "", password: "", rememberMe: false };
+    const parsed = JSON.parse(raw) as {
+      username?: string;
+      password?: string;
+    };
+    const u = parsed.username ?? "";
+    const p = parsed.password ?? "";
+    return {
+      username: u,
+      password: p,
+      rememberMe: Boolean(u || p),
+    };
+  } catch {
+    return { username: "", password: "", rememberMe: false };
+  }
+}
+
 interface LoginScreenProps {
   adminConfig?: AdminConfig;
   onLoginSuccess: (
@@ -14,8 +43,15 @@ interface LoginScreenProps {
 }
 
 export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  const [username, setUsername] = useState(
+    () => loadRememberedCredentials().username
+  );
+  const [password, setPassword] = useState(
+    () => loadRememberedCredentials().password
+  );
+  const [rememberMe, setRememberMe] = useState(
+    () => loadRememberedCredentials().rememberMe
+  );
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -28,6 +64,18 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
       if (res.error || !res.user) {
         setError(res.error || "Login gagal.");
         return;
+      }
+      try {
+        if (rememberMe) {
+          localStorage.setItem(
+            REMEMBER_CREDENTIALS_KEY,
+            JSON.stringify({ username, password })
+          );
+        } else {
+          localStorage.removeItem(REMEMBER_CREDENTIALS_KEY);
+        }
+      } catch {
+        // ignore storage quota/private mode errors
       }
       onLoginSuccess(res.user);
     } catch (err) {
@@ -97,6 +145,26 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                 className="w-full rounded-xl border border-[#e6ddd2] bg-[#faf8f5] px-3.5 py-2.5 text-sm text-stone-900 outline-none focus:border-[#7c5843] focus:bg-white"
               />
             </div>
+
+            <label className="flex cursor-pointer items-center gap-2 select-none text-xs text-stone-600">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setRememberMe(checked);
+                  if (!checked) {
+                    try {
+                      localStorage.removeItem(REMEMBER_CREDENTIALS_KEY);
+                    } catch {
+                      // ignore
+                    }
+                  }
+                }}
+                className="h-4 w-4 rounded border-[#d8cbbd] text-[#7c5843] accent-[#7c5843] focus:ring-[#7c5843]"
+              />
+              Ingat username &amp; password
+            </label>
 
             <button
               type="submit"
