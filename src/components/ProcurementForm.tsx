@@ -171,6 +171,20 @@ export default function ProcurementForm({
       return adminConfig.mengetahuiOptions.slice(0, 2).map((o) => o.id);
     }
   );
+  const [mengetahuiCategories, setMengetahuiCategories] = useState<
+    Record<string, "MENGETAHUI" | "MENYETUJUI">
+  >(() => {
+    if (initialRequest?.mengetahuiSlots) {
+      const map: Record<string, "MENGETAHUI" | "MENYETUJUI"> = {};
+      for (const s of initialRequest.mengetahuiSlots) {
+        if (s.category === "MENYETUJUI") {
+          map[s.id] = "MENYETUJUI";
+        }
+      }
+      return map;
+    }
+    return seedDraft?.mengetahuiCategories ?? {};
+  });
   const [approvalMode, setApprovalMode] = useState<"SEQUENTIAL" | "PARALLEL">(
     () =>
       initialRequest?.approvalMode ?? seedDraft?.approvalMode ?? "SEQUENTIAL"
@@ -432,12 +446,14 @@ export default function ProcurementForm({
     const slots: MengetahuiSlot[] = [];
     for (const id of selectedMengetahuiIds) {
       const opt = sortedMengetahuiOptions.find((o) => o.id === id);
+      const cat = mengetahuiCategories[id] ?? "MENGETAHUI";
       if (opt) {
         slots.push({
           id: opt.id,
           roleLabel: opt.label,
           subtitle: opt.letterSubtitle,
           defaultName: opt.defaultName,
+          category: cat,
         });
         continue;
       }
@@ -450,6 +466,7 @@ export default function ProcurementForm({
             roleLabel: sysUser.name,
             subtitle: sysUser.division,
             defaultName: sysUser.name,
+            category: cat,
           });
           continue;
         }
@@ -457,7 +474,7 @@ export default function ProcurementForm({
           (s) => s.id === id
         );
         if (initialSlot) {
-          slots.push(initialSlot);
+          slots.push({ ...initialSlot, category: cat });
         }
       }
     }
@@ -598,6 +615,7 @@ export default function ProcurementForm({
       introParagraph,
       closingParagraph,
       selectedMengetahuiIds,
+      mengetahuiCategories,
       approvalMode,
       signatureLayout,
       items,
@@ -623,6 +641,7 @@ export default function ProcurementForm({
     introParagraph,
     closingParagraph,
     selectedMengetahuiIds,
+    mengetahuiCategories,
     approvalMode,
     signatureLayout,
     items,
@@ -748,6 +767,12 @@ export default function ProcurementForm({
   };
 
   const selectedMengetahui = buildMengetahuiSlots();
+  const mengetahuiSystemSlots = selectedMengetahui.filter(
+    (s) => s.category !== "MENYETUJUI"
+  );
+  const menyetujuiSystemSlots = selectedMengetahui.filter(
+    (s) => s.category === "MENYETUJUI"
+  );
   const externalMengetahui = externalSigners.filter(
     (s) => s.category === "MENGETAHUI"
   );
@@ -755,7 +780,7 @@ export default function ProcurementForm({
     (s) => s.category === "MENYETUJUI"
   );
   const hasMengetahuiGroup =
-    selectedMengetahui.length > 0 || externalMengetahui.length > 0;
+    mengetahuiSystemSlots.length > 0 || externalMengetahui.length > 0;
 
   const minRows = Math.max(1, items.length);
   const displayRows = Array.from(
@@ -1444,7 +1469,7 @@ export default function ProcurementForm({
                         <div className="flex flex-col items-center text-center text-[11px] leading-tight text-slate-900">
                           <p className="font-bold">Mengetahui,</p>
                           <div className="flex flex-wrap items-start justify-evenly gap-x-4 gap-y-3">
-                            {selectedMengetahui.map((slot) => (
+                            {mengetahuiSystemSlots.map((slot) => (
                               <div
                                 key={slot.id}
                                 className="flex flex-col items-center text-center"
@@ -1490,6 +1515,24 @@ export default function ProcurementForm({
                           {adminConfig.areaManagerConfig.signatureHeading}
                         </p>
                         <div className="flex flex-wrap items-start justify-evenly gap-x-4 gap-y-3">
+                          {menyetujuiSystemSlots.map((slot) => (
+                            <div
+                              key={slot.id}
+                              className="flex flex-col items-center text-center"
+                            >
+                              <div className="my-1.5 flex h-16 w-[38mm] max-w-full items-center justify-center">
+                                <span className="font-sans text-[10px] italic text-slate-400">
+                                  (Menunggu Persetujuan)
+                                </span>
+                              </div>
+                              <p className="font-bold underline underline-offset-2">
+                                {slot.defaultName}
+                              </p>
+                              <p className="mt-0.5 text-[10px] font-semibold text-slate-700">
+                                {slot.subtitle}
+                              </p>
+                            </div>
+                          ))}
                           <div className="flex flex-col items-center text-center">
                             <div className="my-1.5 flex h-16 w-[38mm] max-w-full items-center justify-center">
                               <span className="font-sans text-[10px] italic text-slate-400">
@@ -1551,7 +1594,7 @@ export default function ProcurementForm({
                           name: requesterName,
                           subtitle: division,
                         },
-                        ...selectedMengetahui.map((slot) => ({
+                        ...mengetahuiSystemSlots.map((slot) => ({
                           key: slot.id,
                           category: "MENGETAHUI" as const,
                           heading: "Mengetahui,",
@@ -1565,6 +1608,15 @@ export default function ProcurementForm({
                           isExternal: true,
                           name: ext.name,
                           subtitle: ext.subtitle,
+                        })),
+                        ...menyetujuiSystemSlots.map((slot) => ({
+                          key: slot.id,
+                          category: "MENYETUJUI" as const,
+                          heading:
+                            adminConfig.areaManagerConfig.signatureHeading,
+                          isPendingApproval: true,
+                          name: slot.defaultName,
+                          subtitle: slot.subtitle,
                         })),
                         {
                           key: "area-manager",
@@ -1770,33 +1822,74 @@ export default function ProcurementForm({
                 </p>
                 {sortedMengetahuiOptions.map((opt) => {
                   const checked = selectedMengetahuiIds.includes(opt.id);
+                  const cat = mengetahuiCategories[opt.id] ?? "MENGETAHUI";
                   return (
-                    <button
+                    <div
                       key={opt.id}
-                      type="button"
-                      onClick={() => toggleMengetahui(opt.id)}
-                      className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
+                      className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
                         checked
                           ? "border-[#7c5843] bg-[#faf5f0] text-[#5c3e2e]"
                           : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
                       }`}
                     >
-                      <div>
-                        <p className="font-semibold">{opt.label}</p>
-                        <p className="text-[11px] text-stone-500">
-                          {opt.defaultName} ({opt.letterSubtitle})
-                        </p>
-                      </div>
-                      <span
-                        className={`flex h-5 w-5 items-center justify-center rounded border ${
-                          checked
-                            ? "border-[#7c5843] bg-[#7c5843] text-white"
-                            : "border-stone-300 bg-white"
-                        }`}
+                      <button
+                        type="button"
+                        onClick={() => toggleMengetahui(opt.id)}
+                        className="flex flex-1 items-center justify-between text-left"
                       >
-                        {checked && <Check className="h-3.5 w-3.5" />}
-                      </span>
-                    </button>
+                        <div>
+                          <p className="font-semibold">{opt.label}</p>
+                          <p className="text-[11px] text-stone-500">
+                            {opt.defaultName} ({opt.letterSubtitle})
+                          </p>
+                        </div>
+                        <span
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
+                            checked
+                              ? "border-[#7c5843] bg-[#7c5843] text-white"
+                              : "border-stone-300 bg-white"
+                          }`}
+                        >
+                          {checked && <Check className="h-3.5 w-3.5" />}
+                        </span>
+                      </button>
+                      {checked && (
+                        <div className="flex shrink-0 items-center rounded-lg border border-stone-200 bg-white p-0.5 text-[10px] font-semibold">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMengetahuiCategories((prev) => ({
+                                ...prev,
+                                [opt.id]: "MENGETAHUI",
+                              }))
+                            }
+                            className={`rounded-md px-2 py-1 transition ${
+                              cat === "MENGETAHUI"
+                                ? "bg-[#7c5843] text-white"
+                                : "text-stone-500 hover:text-stone-800"
+                            }`}
+                          >
+                            Mengetahui
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMengetahuiCategories((prev) => ({
+                                ...prev,
+                                [opt.id]: "MENYETUJUI",
+                              }))
+                            }
+                            className={`rounded-md px-2 py-1 transition ${
+                              cat === "MENYETUJUI"
+                                ? "bg-[#2e6646] text-white"
+                                : "text-stone-500 hover:text-stone-800"
+                            }`}
+                          >
+                            Menyetujui
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -1818,33 +1911,75 @@ export default function ProcurementForm({
                       .map((u) => {
                         const slotKey = `USER:${u.id}`;
                         const checked = selectedMengetahuiIds.includes(slotKey);
+                        const cat =
+                          mengetahuiCategories[slotKey] ?? "MENGETAHUI";
                         return (
-                          <button
+                          <div
                             key={slotKey}
-                            type="button"
-                            onClick={() => toggleMengetahui(slotKey)}
-                            className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
+                            className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${
                               checked
                                 ? "border-[#7c5843] bg-[#faf5f0] text-[#5c3e2e]"
                                 : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
                             }`}
                           >
-                            <div>
-                              <p className="font-semibold">{u.name}</p>
-                              <p className="text-[11px] text-stone-500">
-                                {u.division}
-                              </p>
-                            </div>
-                            <span
-                              className={`flex h-5 w-5 items-center justify-center rounded border ${
-                                checked
-                                  ? "border-[#7c5843] bg-[#7c5843] text-white"
-                                  : "border-stone-300 bg-white"
-                              }`}
+                            <button
+                              type="button"
+                              onClick={() => toggleMengetahui(slotKey)}
+                              className="flex flex-1 items-center justify-between text-left"
                             >
-                              {checked && <Check className="h-3.5 w-3.5" />}
-                            </span>
-                          </button>
+                              <div>
+                                <p className="font-semibold">{u.name}</p>
+                                <p className="text-[11px] text-stone-500">
+                                  {u.division}
+                                </p>
+                              </div>
+                              <span
+                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
+                                  checked
+                                    ? "border-[#7c5843] bg-[#7c5843] text-white"
+                                    : "border-stone-300 bg-white"
+                                }`}
+                              >
+                                {checked && <Check className="h-3.5 w-3.5" />}
+                              </span>
+                            </button>
+                            {checked && (
+                              <div className="flex shrink-0 items-center rounded-lg border border-stone-200 bg-white p-0.5 text-[10px] font-semibold">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setMengetahuiCategories((prev) => ({
+                                      ...prev,
+                                      [slotKey]: "MENGETAHUI",
+                                    }))
+                                  }
+                                  className={`rounded-md px-2 py-1 transition ${
+                                    cat === "MENGETAHUI"
+                                      ? "bg-[#7c5843] text-white"
+                                      : "text-stone-500 hover:text-stone-800"
+                                  }`}
+                                >
+                                  Mengetahui
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setMengetahuiCategories((prev) => ({
+                                      ...prev,
+                                      [slotKey]: "MENYETUJUI",
+                                    }))
+                                  }
+                                  className={`rounded-md px-2 py-1 transition ${
+                                    cat === "MENYETUJUI"
+                                      ? "bg-[#2e6646] text-white"
+                                      : "text-stone-500 hover:text-stone-800"
+                                  }`}
+                                >
+                                  Menyetujui
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         );
                       })}
                   </div>

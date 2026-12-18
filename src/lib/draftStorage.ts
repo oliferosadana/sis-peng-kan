@@ -21,6 +21,7 @@ export interface ProcurementDraft {
   introParagraph: string;
   closingParagraph: string;
   selectedMengetahuiIds: string[];
+  mengetahuiCategories?: Record<string, "MENGETAHUI" | "MENYETUJUI">;
   approvalMode?: "SEQUENTIAL" | "PARALLEL";
   signatureLayout?: SignatureLayoutMode;
   items: ProcurementItem[];

@@ -69,6 +69,7 @@ interface DbRequestRow {
     role_label: string;
     subtitle: string;
     default_name: string;
+    category?: "MENGETAHUI" | "MENYETUJUI" | null;
     signature: SignatureRecord | null;
   }[];
   procurement_attachments?: {
@@ -104,6 +105,7 @@ function mapDbRequest(row: DbRequestRow): ProcurementRequest {
       roleLabel: slot.role_label,
       subtitle: slot.subtitle,
       defaultName: slot.default_name,
+      category: slot.category === "MENYETUJUI" ? "MENYETUJUI" : "MENGETAHUI",
       signature: slot.signature ?? undefined,
     }));
 
@@ -299,6 +301,7 @@ export async function POST(req: Request) {
         role_label: slot.roleLabel,
         subtitle: slot.subtitle,
         default_name: slot.defaultName,
+        category: slot.category === "MENYETUJUI" ? "MENYETUJUI" : "MENGETAHUI",
         signature: null,
       }))
     );

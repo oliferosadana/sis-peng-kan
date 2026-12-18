@@ -29,6 +29,7 @@ export interface MengetahuiSlot {
   roleLabel: string;
   subtitle: string;
   defaultName: string;
+  category?: "MENGETAHUI" | "MENYETUJUI";
   signature?: SignatureRecord;
 }
 

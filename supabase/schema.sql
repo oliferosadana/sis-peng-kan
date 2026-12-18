@@ -116,6 +116,7 @@ create table if not exists public.procurement_mengetahui (
   role_label text not null,
   subtitle text not null,
   default_name text not null,
+  category text not null default 'MENGETAHUI',
   signature jsonb
 );
 

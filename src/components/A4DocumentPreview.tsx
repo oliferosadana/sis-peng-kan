@@ -592,6 +592,12 @@ export function A4Sheet({
   );
 
   const mengetahuiSlots = request.mengetahuiSlots ?? [];
+  const mengetahuiSystemSlots = mengetahuiSlots.filter(
+    (s) => s.category !== "MENYETUJUI"
+  );
+  const menyetujuiSystemSlots = mengetahuiSlots.filter(
+    (s) => s.category === "MENYETUJUI"
+  );
   const externalSigners = request.externalSigners ?? [];
   const externalMengetahui = externalSigners.filter(
     (s) => s.category === "MENGETAHUI"
@@ -600,7 +606,7 @@ export function A4Sheet({
     (s) => s.category === "MENYETUJUI"
   );
   const hasMengetahuiGroup =
-    mengetahuiSlots.length > 0 || externalMengetahui.length > 0;
+    mengetahuiSystemSlots.length > 0 || externalMengetahui.length > 0;
   const customSigGridClass = getGridClassFromLayout(request.signatureLayout);
 
   const showPurposeColumn = false;
@@ -965,7 +971,7 @@ export function A4Sheet({
                       roleSubtitle: request.division,
                       signature: request.requesterSignature,
                     },
-                    ...mengetahuiSlots.map((slot) => {
+                    ...mengetahuiSystemSlots.map((slot) => {
                       const resolved = getSignatureForRole(
                         slot.id,
                         slot.signature
@@ -988,6 +994,21 @@ export function A4Sheet({
                       roleSubtitle: ext.subtitle,
                       isExternal: true,
                     })),
+                    ...menyetujuiSystemSlots.map((slot) => {
+                      const resolved = getSignatureForRole(
+                        slot.id,
+                        slot.signature
+                      );
+                      return {
+                        key: slot.id,
+                        category: "MENYETUJUI" as const,
+                        heading: adminConfig.areaManagerConfig.signatureHeading,
+                        defaultName: slot.defaultName,
+                        roleSubtitle: slot.subtitle,
+                        signature: resolved.record,
+                        isDraft: resolved.isDraft,
+                      };
+                    }),
                     {
                       key: "area-manager",
                       category: "MENYETUJUI",
@@ -1104,7 +1125,7 @@ export function A4Sheet({
                         Mengetahui,
                       </p>
                       <div className="flex flex-wrap items-start justify-evenly gap-x-4 gap-y-3">
-                        {mengetahuiSlots.map((slot) => {
+                        {mengetahuiSystemSlots.map((slot) => {
                           const resolved = getSignatureForRole(
                             slot.id,
                             slot.signature
@@ -1133,12 +1154,28 @@ export function A4Sheet({
                     </div>
                   )}
 
-                  {/* 3. Menyetujui (Single Heading for Area Manager + External Menyetujui) */}
+                  {/* 3. Menyetujui (Single Heading for System Menyetujui + Area Manager + External Menyetujui) */}
                   <div className="flex flex-col items-center text-center">
                     <p className="text-[11px] font-bold text-slate-900">
                       {adminConfig.areaManagerConfig.signatureHeading}
                     </p>
                     <div className="flex flex-wrap items-start justify-evenly gap-x-4 gap-y-3">
+                      {menyetujuiSystemSlots.map((slot) => {
+                        const resolved = getSignatureForRole(
+                          slot.id,
+                          slot.signature
+                        );
+                        return (
+                          <LetterSignatureSlot
+                            key={slot.id}
+                            hideHeading
+                            defaultName={slot.defaultName}
+                            roleSubtitle={slot.subtitle}
+                            signature={resolved.record}
+                            isDraft={resolved.isDraft}
+                          />
+                        );
+                      })}
                       <LetterSignatureSlot
                         hideHeading
                         defaultName={adminConfig.areaManagerConfig.defaultName}
