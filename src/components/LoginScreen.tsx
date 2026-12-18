@@ -53,10 +53,13 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
               className="mb-3 h-10 w-auto object-contain"
             />
             <h1 className="text-base font-bold text-stone-800">
-              Sistem Pengadaan Kantor
+              S I P R I M A (A6)
             </h1>
             <p className="mt-0.5 text-xs text-stone-500">
-              Masuk dengan akun masing-masing
+              Marketing Submission & Approval System
+            </p>
+            <p className="mt-0.5 text-xs text-stone-500">
+              Smart Process. Seamless Approval
             </p>
           </div>
 
