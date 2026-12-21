@@ -2372,6 +2372,16 @@ export default function ProcurementForm({
             </p>
           </div>
           <div className="flex items-center gap-2">
+            {canUseAi && (
+              <button
+                type="button"
+                onClick={() => setShowAiChat(true)}
+                className="inline-flex items-center gap-1 rounded-lg bg-linear-to-r from-indigo-600 to-violet-600 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-2xs hover:from-indigo-700 hover:to-violet-700"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Asisten AI
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setEditorMode("word")}
@@ -2822,6 +2832,59 @@ export default function ProcurementForm({
           </div>
         </form>
       </div>
+
+      {canUseAi && (
+        <AiAssistantChatDrawer
+          open={showAiChat}
+          onClose={() => setShowAiChat(false)}
+          attachments={attachments}
+          onChangeAttachments={setAttachments}
+          currentContext={{
+            title,
+            division,
+            requesterName,
+            recipientName,
+            recipientTitle,
+            openingGreeting,
+            introParagraph,
+            closingParagraph,
+            items,
+          }}
+          onApplySuggestion={(s: AiProcurementSuggestion) => {
+            if (s.title) setTitle(s.title);
+            if (s.openingGreeting) setOpeningGreeting(s.openingGreeting);
+            if (s.introParagraph) setIntroParagraph(s.introParagraph);
+            if (s.closingParagraph) setClosingParagraph(s.closingParagraph);
+            if (s.items && s.items.length > 0) {
+              const mappedItems = s.items.map((it, idx) => ({
+                id: `ai-${Date.now()}-${idx}`,
+                name: it.name,
+                quantity: it.quantity,
+                unit: it.unit,
+                estimatedPrice: it.estimatedPrice,
+              }));
+              setItems(mappedItems);
+              const nextTotal = mappedItems.reduce(
+                (sum, it) => sum + it.quantity * it.estimatedPrice,
+                0
+              );
+              if (useCustomTable) {
+                setCustomTable((prev) =>
+                  createCustomTableFromStandard(
+                    mappedItems,
+                    purpose,
+                    showPurposeInTable,
+                    nextTotal,
+                    prev
+                  )
+                );
+                setCustomTotalAmount(nextTotal);
+              }
+              standardDirtyRef.current = true;
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
