@@ -66,6 +66,7 @@ export async function POST(req: Request) {
       headers,
       body: JSON.stringify({
         model,
+        stream: false,
         messages: [
           {
             role: "user",
@@ -86,13 +87,39 @@ export async function POST(req: Request) {
     }
 
     let reply = "Koneksi berhasil.";
-    try {
-      const json = JSON.parse(text) as {
-        choices?: { message?: { content?: string } }[];
-      };
-      reply = json.choices?.[0]?.message?.content?.trim() || reply;
-    } catch {
-      // ignore non-json
+    if (text.trimStart().startsWith("data:")) {
+      let combined = "";
+      for (const line of text.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) continue;
+        const payload = trimmed.slice(5).trim();
+        if (!payload || payload === "[DONE]") continue;
+        try {
+          const chunk = JSON.parse(payload) as {
+            choices?: {
+              delta?: { content?: string };
+              message?: { content?: string };
+            }[];
+          };
+          const delta =
+            chunk.choices?.[0]?.delta?.content ??
+            chunk.choices?.[0]?.message?.content ??
+            "";
+          combined += delta;
+        } catch {
+          // ignore malformed SSE chunk
+        }
+      }
+      if (combined.trim()) reply = combined.trim();
+    } else {
+      try {
+        const json = JSON.parse(text) as {
+          choices?: { message?: { content?: string } }[];
+        };
+        reply = json.choices?.[0]?.message?.content?.trim() || reply;
+      } catch {
+        // ignore non-json
+      }
     }
 
     return NextResponse.json({

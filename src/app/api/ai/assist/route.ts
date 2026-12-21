@@ -257,6 +257,7 @@ Catatan penting:
       headers,
       body: JSON.stringify({
         model,
+        stream: false,
         messages: openAiMessages,
         temperature: 0.3,
         max_tokens: 1800,
@@ -271,10 +272,34 @@ Catatan penting:
       );
     }
 
-    const json = JSON.parse(rawText) as {
-      choices?: { message?: { content?: string } }[];
-    };
-    const aiContent = json.choices?.[0]?.message?.content ?? "";
+    let aiContent = "";
+    if (rawText.trimStart().startsWith("data:")) {
+      for (const line of rawText.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) continue;
+        const payload = trimmed.slice(5).trim();
+        if (!payload || payload === "[DONE]") continue;
+        try {
+          const chunk = JSON.parse(payload) as {
+            choices?: {
+              delta?: { content?: string };
+              message?: { content?: string };
+            }[];
+          };
+          aiContent +=
+            chunk.choices?.[0]?.delta?.content ??
+            chunk.choices?.[0]?.message?.content ??
+            "";
+        } catch {
+          // ignore partial/malformed SSE chunk
+        }
+      }
+    } else {
+      const json = JSON.parse(rawText) as {
+        choices?: { message?: { content?: string } }[];
+      };
+      aiContent = json.choices?.[0]?.message?.content ?? "";
+    }
     const parsed = parseAiJsonResponse(aiContent);
 
     await recordUserActivity({
