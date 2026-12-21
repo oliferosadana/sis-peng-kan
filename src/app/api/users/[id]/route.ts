@@ -27,6 +27,7 @@ export async function PATCH(
     roleId: string;
     division: string;
     whatsappNumber: string | null;
+    aiEnabled: boolean;
     active: boolean;
   }>;
 
@@ -66,6 +67,7 @@ export async function PATCH(
     }
     dbPatch.whatsapp_number = rawWa ? normalizeWhatsappNumber(rawWa) : null;
   }
+  if (body.aiEnabled !== undefined) dbPatch.ai_enabled = Boolean(body.aiEnabled);
   if (body.active !== undefined) dbPatch.active = body.active;
 
   if (Object.keys(dbPatch).length === 0) {

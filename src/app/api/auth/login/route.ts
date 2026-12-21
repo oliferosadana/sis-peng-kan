@@ -28,7 +28,7 @@ export async function POST(req: Request) {
     const { data, error } = await supabase
       .from("app_users")
       .select(
-        "id, name, username, password_hash, role_id, division, whatsapp_number, active, saved_signature_url, created_at"
+        "id, name, username, password_hash, role_id, division, whatsapp_number, ai_enabled, active, saved_signature_url, created_at"
       )
       .ilike("username", username)
       .maybeSingle();
@@ -117,6 +117,7 @@ export async function POST(req: Request) {
         roleId: data.role_id,
         division: data.division,
         whatsappNumber: data.whatsapp_number ?? null,
+        aiEnabled: Boolean(data.ai_enabled),
         active: data.active,
         savedSignatureUrl: data.saved_signature_url ?? null,
         createdAt: data.created_at,

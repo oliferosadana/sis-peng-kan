@@ -37,6 +37,20 @@ export const DEFAULT_WAHA_CONFIG: WahaConfig = {
   notifyOnCancelled: true,
 };
 
+export interface AiGatewayConfig {
+  enabled: boolean;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}
+
+export const DEFAULT_AI_CONFIG: AiGatewayConfig = {
+  enabled: false,
+  baseUrl: "",
+  apiKey: "",
+  model: "gemini-2.5-flash",
+};
+
 export interface AdminConfig {
   defaultCity: string;
   letterNumberPrefix: string;
@@ -57,6 +71,7 @@ export interface AdminConfig {
   };
   mengetahuiOptions: MengetahuiOption[];
   wahaConfig?: WahaConfig;
+  aiConfig?: AiGatewayConfig;
 }
 
 export const DEFAULT_ADMIN_CONFIG: AdminConfig = {

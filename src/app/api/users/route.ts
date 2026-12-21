@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   const { data, error } = await supabase
     .from("app_users")
     .select(
-      "id, name, username, role_id, division, whatsapp_number, active, created_at"
+      "id, name, username, role_id, division, whatsapp_number, ai_enabled, active, created_at"
     )
     .order("created_at", { ascending: true });
 
@@ -36,6 +36,7 @@ export async function GET(req: Request) {
     roleId: row.role_id,
     division: row.division,
     whatsappNumber: row.whatsapp_number ?? null,
+    aiEnabled: Boolean(row.ai_enabled),
     active: row.active,
     createdAt: row.created_at,
   }));
@@ -59,6 +60,7 @@ export async function POST(req: Request) {
     roleId?: string;
     division?: string;
     whatsappNumber?: string | null;
+    aiEnabled?: boolean;
   };
 
   const name = (body.name ?? "").trim();
@@ -94,10 +96,11 @@ export async function POST(req: Request) {
       role_id: roleId,
       division,
       whatsapp_number: normalizedWa,
+      ai_enabled: Boolean(body.aiEnabled),
       active: true,
     })
     .select(
-      "id, name, username, role_id, division, whatsapp_number, active, created_at"
+      "id, name, username, role_id, division, whatsapp_number, ai_enabled, active, created_at"
     )
     .single();
 
@@ -129,6 +132,7 @@ export async function POST(req: Request) {
       roleId: data.role_id,
       division: data.division,
       whatsappNumber: data.whatsapp_number ?? null,
+      aiEnabled: Boolean(data.ai_enabled),
       active: data.active,
       createdAt: data.created_at,
     },

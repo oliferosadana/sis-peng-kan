@@ -25,11 +25,14 @@ import {
   Wifi,
   Activity,
   RefreshCw,
+  Sparkles,
 } from "lucide-react";
 import {
   AdminConfig,
+  AiGatewayConfig,
   AREA_MANAGER_ROLE_ID,
   DEFAULT_ADMIN_CONFIG,
+  DEFAULT_AI_CONFIG,
   DEFAULT_WAHA_CONFIG,
   getRoleLabel,
   MengetahuiOption,
@@ -96,6 +99,14 @@ export default function AdminPage() {
     text: string;
   } | null>(null);
   const [wahaBusy, setWahaBusy] = useState(false);
+
+  // 9Router AI Gateway & Per-User AI state
+  const [newUserAiEnabled, setNewUserAiEnabled] = useState(false);
+  const [aiStatusText, setAiStatusText] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
 
   // User Activity Logs state
   interface AdminActivityLog {
@@ -253,12 +264,14 @@ export default function AdminPage() {
         roleId: newUserRole,
         division: newUserDivision,
         whatsappNumber: newWhatsapp.trim() || null,
+        aiEnabled: newUserAiEnabled,
       });
       setUsers((prev) => [...prev, created]);
       setNewUserName("");
       setNewUsername("");
       setNewPassword("123");
       setNewWhatsapp("");
+      setNewUserAiEnabled(false);
       showToast(`Akun "${name}" (@${username}) berhasil disimpan ke database.`);
     } catch (err) {
       setUserError(
@@ -276,6 +289,19 @@ export default function AdminPage() {
       prev.map((u) => (u.id === id ? { ...u, active: nextActive } : u))
     );
     await updateUserRemote(id, { active: nextActive });
+  };
+
+  const handleToggleUserAi = async (id: string) => {
+    const target = users.find((u) => u.id === id);
+    if (!target) return;
+    const nextAi = !Boolean(target.aiEnabled);
+    setUsers((prev) =>
+      prev.map((u) => (u.id === id ? { ...u, aiEnabled: nextAi } : u))
+    );
+    await updateUserRemote(id, { aiEnabled: nextAi });
+    showToast(
+      `Fitur AI untuk ${target.name} ${nextAi ? "diaktifkan" : "dinonaktifkan"}.`
+    );
   };
 
   const handleUpdateUserRole = async (id: string, roleId: string) => {
@@ -580,6 +606,71 @@ export default function AdminPage() {
     }
   };
 
+  const aiCfg: AiGatewayConfig = config.aiConfig ?? DEFAULT_AI_CONFIG;
+
+  const updateAiField = <K extends keyof AiGatewayConfig>(
+    key: K,
+    value: AiGatewayConfig[K]
+  ) => {
+    setConfig((prev) => ({
+      ...prev,
+      aiConfig: {
+        ...(prev.aiConfig ?? DEFAULT_AI_CONFIG),
+        [key]: value,
+      },
+    }));
+  };
+
+  const handleSaveAi = async () => {
+    try {
+      await saveAdminConfigRemote(config);
+      showToast("Pengaturan 9Router AI Gateway berhasil disimpan.");
+    } catch (err) {
+      setAiStatusText({
+        ok: false,
+        text: err instanceof Error ? err.message : "Gagal menyimpan AI Gateway.",
+      });
+    }
+  };
+
+  const handleTestAiConnection = async () => {
+    setAiBusy(true);
+    setAiStatusText(null);
+    try {
+      const res = await fetch("/api/ai/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(aiCfg),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setAiStatusText({
+          ok: false,
+          text: data.error || "Gagal terhubung ke 9Router AI Gateway.",
+        });
+        return;
+      }
+      setAiStatusText({
+        ok: true,
+        text: data.message || "Koneksi 9Router AI Gateway berhasil.",
+      });
+    } catch (err) {
+      setAiStatusText({
+        ok: false,
+        text:
+          err instanceof Error
+            ? err.message
+            : "Gagal menghubungi 9Router AI Gateway.",
+      });
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
   const roleChoices = [
     { id: PEMOHON_ROLE_ID, label: config.pemohonConfig.label },
     ...config.mengetahuiOptions.map((o) => ({ id: o.id, label: o.label })),
@@ -725,6 +816,15 @@ export default function AdminPage() {
                 Buat User
               </button>
             </div>
+            <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] font-medium text-stone-600">
+              <input
+                type="checkbox"
+                checked={newUserAiEnabled}
+                onChange={(e) => setNewUserAiEnabled(e.target.checked)}
+                className="h-3.5 w-3.5 accent-[#7c5843]"
+              />
+              Aktifkan Asisten AI untuk user ini
+            </label>
           </div>
 
           {/* Search Users */}
@@ -826,6 +926,12 @@ export default function AdminPage() {
                             >
                               {u.active ? "Aktif" : "Nonaktif"}
                             </span>
+                            {u.aiEnabled && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+                                <Sparkles className="h-2.5 w-2.5" />
+                                AI Aktif
+                              </span>
+                            )}
                           </div>
                           <p className="text-[11px] text-stone-500">
                             Peran: {getRoleLabel(u.roleId, config)} • Divisi:{" "}
@@ -871,6 +977,20 @@ export default function AdminPage() {
                               </option>
                             ))}
                           </select>
+
+                          <button
+                            type="button"
+                            onClick={() => handleToggleUserAi(u.id)}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                              u.aiEnabled
+                                ? "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                                : "border-[#e6ddd2] bg-white text-stone-500 hover:bg-stone-50"
+                            }`}
+                            title="Aktifkan/Nonaktifkan Fitur AI untuk user ini"
+                          >
+                            <Sparkles className="h-3 w-3" />
+                            {u.aiEnabled ? "AI: Aktif" : "AI: Off"}
+                          </button>
 
                           <button
                             type="button"
@@ -1540,6 +1660,114 @@ export default function AdminPage() {
                   }`}
                 >
                   {wahaStatusText.text}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* 7. Manajemen 9Router AI Gateway */}
+          <section className="rounded-2xl border border-[#ebe3d9] bg-white p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col gap-2 border-b border-[#f2ece4] pb-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-indigo-600" />
+                <div>
+                  <h2 className="text-sm font-bold text-stone-800">
+                    Manajemen 9Router AI Gateway (Asisten Pengajuan AI)
+                  </h2>
+                  <p className="text-[11px] text-stone-500">
+                    Hubungkan server 9Router agar user yang diizinkan dapat
+                    membuat pengajuan lewat chat &amp; baca lampiran gambar/PDF
+                  </p>
+                </div>
+              </div>
+
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#e6ddd2] bg-[#faf8f5] px-3 py-1.5 text-xs font-semibold text-stone-700">
+                <input
+                  type="checkbox"
+                  checked={aiCfg.enabled}
+                  onChange={(e) => updateAiField("enabled", e.target.checked)}
+                  className="h-4 w-4 accent-indigo-600"
+                />
+                <span>{aiCfg.enabled ? "Aktif" : "Nonaktif"}</span>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-stone-600">
+                  URL Server 9Router
+                </label>
+                <input
+                  type="url"
+                  value={aiCfg.baseUrl}
+                  onChange={(e) => updateAiField("baseUrl", e.target.value)}
+                  placeholder="https://ai.domain-anda.id/v1"
+                  className="w-full rounded-xl border border-[#e6ddd2] px-3 py-2 text-xs text-stone-800 outline-none focus:border-indigo-600"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-stone-600">
+                  API Key 9Router
+                </label>
+                <input
+                  type="password"
+                  value={aiCfg.apiKey}
+                  onChange={(e) => updateAiField("apiKey", e.target.value)}
+                  placeholder="sk-... / kosongkan jika tanpa key"
+                  className="w-full rounded-xl border border-[#e6ddd2] px-3 py-2 text-xs text-stone-800 outline-none focus:border-indigo-600"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-stone-600">
+                  Nama Model (Disarankan Vision)
+                </label>
+                <input
+                  type="text"
+                  value={aiCfg.model}
+                  onChange={(e) => updateAiField("model", e.target.value)}
+                  placeholder="gemini-2.5-flash / gpt-4o-mini"
+                  className="w-full rounded-xl border border-[#e6ddd2] px-3 py-2 text-xs text-stone-800 outline-none focus:border-indigo-600"
+                />
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-dashed border-indigo-200 bg-indigo-50/50 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-indigo-900">
+                  Gunakan tombol <strong>AI: Aktif / Off</strong> pada daftar
+                  user di atas untuk mengatur user Pemohon mana saja yang boleh
+                  memakai Asisten AI.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={aiBusy}
+                    onClick={handleTestAiConnection}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-60"
+                  >
+                    <Wifi className="h-3.5 w-3.5" />
+                    {aiBusy ? "Menguji..." : "Tes Koneksi AI"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveAi}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    Simpan AI Gateway
+                  </button>
+                </div>
+              </div>
+
+              {aiStatusText && (
+                <div
+                  className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+                    aiStatusText.ok
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      : "border-rose-200 bg-rose-50 text-rose-700"
+                  }`}
+                >
+                  {aiStatusText.text}
                 </div>
               )}
             </div>

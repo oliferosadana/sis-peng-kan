@@ -23,6 +23,7 @@ create table if not exists public.admin_settings (
     {"id":"SPV_HRGA","label":"SPV HR & GA","defaultName":"Dewi Anggraini","letterSubtitle":"Area SPV HR & GA (A6)","signatureHeading":"Mengetahui,"}
   ]'::jsonb,
   waha_config jsonb not null default '{"enabled":false,"baseUrl":"","apiKey":"","sessionName":"default","notifyOnCreated":true,"notifyOnMengetahuiSigned":true,"notifyOnApproved":true,"notifyOnRevision":true,"notifyOnRejected":true,"notifyOnCancelled":true}'::jsonb,
+  ai_config jsonb not null default '{"enabled":false,"baseUrl":"","apiKey":"","model":"gemini-2.5-flash"}'::jsonb,
   updated_at timestamptz not null default now()
 );
 
@@ -38,6 +39,7 @@ create table if not exists public.app_users (
   role_id text not null, -- 'PEMOHON' | 'AREA_MANAGER' | 'ADMIN' | mengetahui_options.id
   division text not null,
   whatsapp_number text,
+  ai_enabled boolean not null default false,
   saved_signature_url text,
   active boolean not null default true,
   created_at timestamptz not null default now()

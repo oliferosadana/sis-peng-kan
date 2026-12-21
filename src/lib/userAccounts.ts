@@ -13,6 +13,7 @@ export interface UserAccount {
   roleId: string; // PEMOHON | AREA_MANAGER | ADMIN | mengetahuiOption.id
   division: string;
   whatsappNumber?: string | null;
+  aiEnabled?: boolean;
   active: boolean;
   createdAt: string;
 }

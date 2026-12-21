@@ -115,6 +115,7 @@ export async function createUserRemote(input: {
   roleId: string;
   division: string;
   whatsappNumber?: string | null;
+  aiEnabled?: boolean;
 }): Promise<UserAccount> {
   const data = await apiJson<{ user: UserAccount }>("/api/users", {
     method: "POST",
@@ -132,6 +133,7 @@ export async function updateUserRemote(
     roleId: string;
     division: string;
     whatsappNumber: string | null;
+    aiEnabled: boolean;
     active: boolean;
   }>
 ): Promise<void> {

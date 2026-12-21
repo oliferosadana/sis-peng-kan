@@ -4,6 +4,7 @@ import { getClientIp, recordUserActivity } from "@/lib/activityLogger";
 import {
   AdminConfig,
   DEFAULT_ADMIN_CONFIG,
+  DEFAULT_AI_CONFIG,
   DEFAULT_WAHA_CONFIG,
 } from "@/lib/adminConfig";
 
@@ -24,6 +25,7 @@ export async function GET(req: Request) {
     }
 
     const rawWaha = data.waha_config ?? DEFAULT_WAHA_CONFIG;
+    const rawAi = data.ai_config ?? DEFAULT_AI_CONFIG;
     const config: AdminConfig = {
       defaultCity: data.default_city ?? DEFAULT_ADMIN_CONFIG.defaultCity,
       letterNumberPrefix:
@@ -47,6 +49,9 @@ export async function GET(req: Request) {
       wahaConfig: isAdmin
         ? { ...DEFAULT_WAHA_CONFIG, ...rawWaha }
         : { ...DEFAULT_WAHA_CONFIG, enabled: Boolean(rawWaha?.enabled), apiKey: "", baseUrl: "" },
+      aiConfig: isAdmin
+        ? { ...DEFAULT_AI_CONFIG, ...rawAi }
+        : { ...DEFAULT_AI_CONFIG, enabled: Boolean(rawAi?.enabled), apiKey: "", baseUrl: "", model: "" },
     };
     return NextResponse.json({ config });
   } catch {
@@ -85,6 +90,17 @@ export async function PUT(req: Request) {
               baseUrl: (config.wahaConfig.baseUrl ?? "").trim().replace(/\/+$/, ""),
               apiKey: (config.wahaConfig.apiKey ?? "").trim(),
               sessionName: (config.wahaConfig.sessionName ?? "default").trim() || "default",
+            },
+          }
+        : {}),
+      ...(config.aiConfig
+        ? {
+            ai_config: {
+              ...DEFAULT_AI_CONFIG,
+              ...config.aiConfig,
+              baseUrl: (config.aiConfig.baseUrl ?? "").trim().replace(/\/+$/, ""),
+              apiKey: (config.aiConfig.apiKey ?? "").trim(),
+              model: (config.aiConfig.model ?? "").trim() || DEFAULT_AI_CONFIG.model,
             },
           }
         : {}),
