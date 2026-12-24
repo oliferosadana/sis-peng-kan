@@ -148,7 +148,46 @@ export type ProcurementWahaEvent =
   | "APPROVED"
   | "REVISION"
   | "REJECTED"
-  | "CANCELLED";
+  | "CANCELLED"
+  | "PURCHASED";
+
+const APP_BASE_URL = "https://siprima.amandabrownies-kalimantan.store";
+
+async function collectPhonesForSlotIds(
+  supabase: ReturnType<typeof getServerSupabase>,
+  slotIds: string[]
+): Promise<string[]> {
+  if (slotIds.length === 0) return [];
+  const phones = new Set<string>();
+  const directUserIds = slotIds
+    .filter((id) => id.startsWith("USER:"))
+    .map((id) => id.slice(5));
+  const roleOnlyIds = slotIds.filter((id) => !id.startsWith("USER:"));
+
+  if (roleOnlyIds.length > 0) {
+    const { data: roleUsers } = await supabase
+      .from("app_users")
+      .select("whatsapp_number")
+      .in("role_id", roleOnlyIds)
+      .eq("active", true);
+    for (const u of roleUsers ?? []) {
+      if (u.whatsapp_number) phones.add(u.whatsapp_number);
+    }
+  }
+
+  if (directUserIds.length > 0) {
+    const { data: directUsers } = await supabase
+      .from("app_users")
+      .select("whatsapp_number")
+      .in("id", directUserIds)
+      .eq("active", true);
+    for (const u of directUsers ?? []) {
+      if (u.whatsapp_number) phones.add(u.whatsapp_number);
+    }
+  }
+
+  return Array.from(phones);
+}
 
 interface NotifyRequestContext {
   requestId: string;
@@ -181,14 +220,15 @@ export async function notifyProcurementEvent(
       (ctx.event === "APPROVED" && waha.notifyOnApproved) ||
       (ctx.event === "REVISION" && waha.notifyOnRevision) ||
       (ctx.event === "REJECTED" && waha.notifyOnRejected) ||
-      (ctx.event === "CANCELLED" && waha.notifyOnCancelled);
+      (ctx.event === "CANCELLED" && waha.notifyOnCancelled) ||
+      (ctx.event === "PURCHASED" && waha.notifyOnApproved);
 
     if (!eventAllowed) return;
 
     const { data: reqRow } = await supabase
       .from("procurement_requests")
       .select(
-        "id, request_number, title, requester_id, requester_name, division, total_amount, approval_mode, procurement_mengetahui(role_id, role_label, signature, sort_order)"
+        "id, request_number, title, requester_id, requester_name, division, total_amount, approval_mode, procurement_mengetahui(role_id, role_label, signature, sort_order), procurement_items(name, quantity, unit, sort_order)"
       )
       .eq("id", ctx.requestId)
       .maybeSingle();
@@ -206,8 +246,29 @@ export async function notifyProcurementEvent(
         | null) ?? []
     ).sort((a, b) => a.sort_order - b.sort_order);
 
+    const items = (
+      (reqRow.procurement_items as
+        | {
+            name: string;
+            quantity: number;
+            unit: string;
+            sort_order: number;
+          }[]
+        | null) ?? []
+    ).sort((a, b) => a.sort_order - b.sort_order);
+
+    const itemLines = items
+      .slice(0, 4)
+      .map((it) => `• ${stripHtmlToText(it.name)} (${it.quantity} ${it.unit})`);
+    if (items.length > 4) {
+      itemLines.push(`• ...dan ${items.length - 4} item lainnya`);
+    }
+    const itemsSummary =
+      itemLines.length > 0 ? `\n\n*Rincian:*\n${itemLines.join("\n")}` : "";
+
     const targetPhones = new Set<string>();
-    const headerInfo = `No: *${reqRow.request_number}*\nPerihal: *${stripHtmlToText(reqRow.title)}*\nPemohon: ${reqRow.requester_name} (${reqRow.division})\nTotal: *${formatRupiah(Number(reqRow.total_amount ?? 0))}*`;
+    const headerInfo = `No: *${reqRow.request_number}*\nPerihal: *${stripHtmlToText(reqRow.title)}*\nPemohon: ${reqRow.requester_name} (${reqRow.division})\nTotal: *${formatRupiah(Number(reqRow.total_amount ?? 0))}*${itemsSummary}`;
+    const footerLink = `\n\n🔗 Buka Sistem: ${APP_BASE_URL}`;
 
     let message = "";
 
@@ -230,47 +291,38 @@ export async function notifyProcurementEvent(
         targetRoleIds = [nextSlot ? nextSlot.role_id : "AREA_MANAGER"];
       }
 
-      if (targetRoleIds.length > 0) {
-        const directUserIds = targetRoleIds
-          .filter((id) => id.startsWith("USER:"))
-          .map((id) => id.slice(5));
-        const roleOnlyIds = targetRoleIds.filter(
-          (id) => !id.startsWith("USER:")
-        );
-
-        if (roleOnlyIds.length > 0) {
-          const { data: roleUsers } = await supabase
-            .from("app_users")
-            .select("whatsapp_number")
-            .in("role_id", roleOnlyIds)
-            .eq("active", true);
-
-          for (const u of roleUsers ?? []) {
-            if (u.whatsapp_number) targetPhones.add(u.whatsapp_number);
-          }
-        }
-
-        if (directUserIds.length > 0) {
-          const { data: directUsers } = await supabase
-            .from("app_users")
-            .select("whatsapp_number")
-            .in("id", directUserIds)
-            .eq("active", true);
-
-          for (const u of directUsers ?? []) {
-            if (u.whatsapp_number) targetPhones.add(u.whatsapp_number);
-          }
-        }
-      }
+      const resolvedPhones = await collectPhonesForSlotIds(
+        supabase,
+        targetRoleIds
+      );
+      for (const p of resolvedPhones) targetPhones.add(p);
 
       message =
         ctx.event === "CREATED"
-          ? `📄 *Pengajuan Baru Menunggu Tanda Tangan*${isParallel ? " (Paralel)" : ""}\n\n${headerInfo}\n\nMohon tinjau dan tandatangani melalui sistem pengadaan.`
-          : `✍️ *Pengajuan Siap Ditandatangani*\n\n${headerInfo}\n\nSudah ditandatangani oleh ${ctx.actorName || "pihak Mengetahui"}. Mohon lanjutkan tanda tangan Anda.`;
+          ? `📄 *Pengajuan Baru Menunggu Tanda Tangan*${isParallel ? " (Paralel)" : ""}\n\n${headerInfo}\n\nMohon tinjau dan tandatangani melalui sistem pengadaan.${footerLink}`
+          : `✍️ *Pengajuan Siap Ditandatangani*\n\n${headerInfo}\n\nSudah ditandatangani oleh ${ctx.actorName || "pihak Mengetahui"}. Mohon lanjutkan tanda tangan Anda.${footerLink}`;
+
+      // Also notify Pemohon of progress when a Mengetahui signs
+      if (ctx.event === "MENGETAHUI_SIGNED" && reqRow.requester_id) {
+        const { data: owner } = await supabase
+          .from("app_users")
+          .select("whatsapp_number")
+          .eq("id", reqRow.requester_id)
+          .maybeSingle();
+        if (owner?.whatsapp_number && !targetPhones.has(owner.whatsapp_number)) {
+          const nextDesc =
+            unsignedSlots.length === 0
+              ? "Area Manager"
+              : `${unsignedSlots.length} penanda tangan berikutnya`;
+          const progressMsg = `ℹ️ *Progres Tanda Tangan Pengajuan*\n\nNo: *${reqRow.request_number}*\nPerihal: *${stripHtmlToText(reqRow.title)}*\n\nSudah ditandatangani oleh: *${ctx.actorName || "Penanda Tangan"}*.\nTahap berikutnya: menunggu ${nextDesc}.${footerLink}`;
+          await sendWahaTextMessage(waha, owner.whatsapp_number, progressMsg);
+        }
+      }
     } else if (
       ctx.event === "APPROVED" ||
       ctx.event === "REVISION" ||
-      ctx.event === "REJECTED"
+      ctx.event === "REJECTED" ||
+      ctx.event === "PURCHASED"
     ) {
       if (reqRow.requester_id) {
         const { data: owner } = await supabase
@@ -282,23 +334,19 @@ export async function notifyProcurementEvent(
       }
 
       if (ctx.event === "APPROVED") {
-        message = `✅ *Pengajuan Disetujui*\n\n${headerInfo}\n\nDisetujui oleh: ${ctx.actorName || "Area Manager"}.`;
+        message = `✅ *Pengajuan Disetujui*\n\n${headerInfo}\n\nDisetujui oleh: ${ctx.actorName || "Area Manager"}.${footerLink}`;
+      } else if (ctx.event === "PURCHASED") {
+        message = `🛍️ *Pengajuan Selesai / Sudah Dibeli*\n\n${headerInfo}\n\nDitandai selesai oleh: ${ctx.actorName || "Finance"}.${footerLink}`;
       } else if (ctx.event === "REVISION") {
-        message = `📝 *Pengajuan Perlu Revisi*\n\n${headerInfo}\n\nDiminta revisi oleh: ${ctx.actorName || "Reviewer"}${ctx.note ? `\nCatatan: ${ctx.note}` : ""}`;
+        message = `📝 *Pengajuan Perlu Revisi*\n\n${headerInfo}\n\nDiminta revisi oleh: ${ctx.actorName || "Reviewer"}${ctx.note ? `\nCatatan: ${ctx.note}` : ""}${footerLink}`;
       } else {
-        message = `❌ *Pengajuan Ditolak*\n\n${headerInfo}\n\nDitolak oleh: ${ctx.actorName || "Reviewer"}${ctx.note ? `\nAlasan: ${ctx.note}` : ""}`;
+        message = `❌ *Pengajuan Ditolak*\n\n${headerInfo}\n\nDitolak oleh: ${ctx.actorName || "Reviewer"}${ctx.note ? `\nAlasan: ${ctx.note}` : ""}${footerLink}`;
       }
     } else if (ctx.event === "CANCELLED") {
-      const roleIds = [...slots.map((s) => s.role_id), "AREA_MANAGER"];
-      const { data: reviewers } = await supabase
-        .from("app_users")
-        .select("whatsapp_number")
-        .in("role_id", roleIds)
-        .eq("active", true);
-      for (const u of reviewers ?? []) {
-        if (u.whatsapp_number) targetPhones.add(u.whatsapp_number);
-      }
-      message = `🚫 *Pengajuan Dibatalkan*\n\n${headerInfo}\n\nDibatalkan oleh: ${ctx.actorName || reqRow.requester_name}${ctx.note ? `\nAlasan: ${ctx.note}` : ""}`;
+      const slotIds = [...slots.map((s) => s.role_id), "AREA_MANAGER"];
+      const resolvedPhones = await collectPhonesForSlotIds(supabase, slotIds);
+      for (const p of resolvedPhones) targetPhones.add(p);
+      message = `🚫 *Pengajuan Dibatalkan*\n\n${headerInfo}\n\nDibatalkan oleh: ${ctx.actorName || reqRow.requester_name}${ctx.note ? `\nAlasan: ${ctx.note}` : ""}${footerLink}`;
     }
 
     if (targetPhones.size === 0 || !message) return;

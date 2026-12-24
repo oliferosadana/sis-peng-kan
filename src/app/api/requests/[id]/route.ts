@@ -272,6 +272,11 @@ export async function PATCH(
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
+    await notifyProcurementEvent({
+      requestId: id,
+      event: "PURCHASED",
+      actorName: user.name,
+    });
     await recordUserActivity({
       userId: user.id,
       username: user.username,
