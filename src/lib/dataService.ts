@@ -186,6 +186,33 @@ export async function fetchRequestsRemote(
   }
 }
 
+export async function fetchRequestsPagedRemote(params?: {
+  limit?: number;
+  offset?: number;
+}): Promise<{
+  requests: ProcurementRequest[];
+  total: number;
+  hasMore: boolean;
+}> {
+  const limit = params?.limit ?? 40;
+  const offset = params?.offset ?? 0;
+  try {
+    const data = await apiJson<{
+      requests?: ProcurementRequest[];
+      total?: number;
+      hasMore?: boolean;
+    }>(`/api/requests?limit=${limit}&offset=${offset}`);
+    const list = data.requests ?? [];
+    return {
+      requests: list,
+      total: data.total ?? list.length,
+      hasMore: Boolean(data.hasMore),
+    };
+  } catch {
+    return { requests: [], total: 0, hasMore: false };
+  }
+}
+
 export async function upsertRequestRemote(
   req: ProcurementRequest
 ): Promise<void> {

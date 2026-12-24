@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { getServerSupabase, requireSessionUser } from "@/lib/supabaseServer";
 import { getClientIp, recordUserActivity } from "@/lib/activityLogger";
 import { notifyProcurementEvent } from "@/lib/wahaServer";
+import {
+  uploadAttachmentsToStorage,
+  uploadSignatureToStorage,
+} from "@/lib/storageServer";
 import { AttachmentItem, SignatureRecord } from "@/types/procurement";
 
 const UUID_REGEX =
@@ -59,10 +63,15 @@ export async function PATCH(
     }
 
     if (user.roleId === "AREA_MANAGER") {
+      const storedSig = await uploadSignatureToStorage(
+        supabase,
+        body.signature,
+        `requests/${id}/sig-am-${Date.now()}`
+      );
       const { error } = await supabase
         .from("procurement_requests")
         .update({
-          area_manager_signature: body.signature,
+          area_manager_signature: storedSig,
           status: "APPROVED",
           updated_at: new Date().toISOString(),
         })
@@ -106,9 +115,14 @@ export async function PATCH(
       );
     }
 
+    const storedSig = await uploadSignatureToStorage(
+      supabase,
+      body.signature,
+      `requests/${id}/sig-${user.id}-${Date.now()}`
+    );
     const { error } = await supabase
       .from("procurement_mengetahui")
-      .update({ signature: body.signature })
+      .update({ signature: storedSig })
       .eq("id", matchingSlot.id);
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
@@ -298,7 +312,11 @@ export async function PATCH(
         { status: 403 }
       );
     }
-    const list = body.attachments ?? [];
+    const list = await uploadAttachmentsToStorage(
+      supabase,
+      body.attachments ?? [],
+      id
+    );
     await supabase
       .from("procurement_attachments")
       .delete()

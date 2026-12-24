@@ -4,6 +4,10 @@ import { getClientIp, recordUserActivity } from "@/lib/activityLogger";
 import { notifyProcurementEvent } from "@/lib/wahaServer";
 import { matchesSignerSlot } from "@/lib/signerMatch";
 import {
+  uploadAttachmentsToStorage,
+  uploadSignatureToStorage,
+} from "@/lib/storageServer";
+import {
   AttachmentItem,
   CustomTableData,
   ExternalSigner,
@@ -218,7 +222,19 @@ export async function GET(req: Request) {
     });
   }
 
-  return NextResponse.json({ requests });
+  const { searchParams } = new URL(req.url);
+  const rawLimit = Number(searchParams.get("limit") ?? 200);
+  const rawOffset = Number(searchParams.get("offset") ?? 0);
+  const limit = Number.isFinite(rawLimit)
+    ? Math.min(Math.max(1, rawLimit), 500)
+    : 200;
+  const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
+
+  const total = requests.length;
+  const paged = requests.slice(offset, offset + limit);
+  const hasMore = offset + paged.length < total;
+
+  return NextResponse.json({ requests: paged, total, hasMore });
 }
 
 export async function POST(req: Request) {
@@ -235,6 +251,16 @@ export async function POST(req: Request) {
 
   const body = (await req.json()) as ProcurementRequest;
   const supabase = getServerSupabase();
+  const storedRequesterSig = await uploadSignatureToStorage(
+    supabase,
+    body.requesterSignature,
+    `requests/${body.id}/sig-pemohon-${Date.now()}`
+  );
+  const storedAttachments = await uploadAttachmentsToStorage(
+    supabase,
+    body.attachments ?? [],
+    body.id
+  );
 
   const { error: reqErr } = await supabase.from("procurement_requests").upsert({
     id: body.id,
@@ -262,7 +288,7 @@ export async function POST(req: Request) {
     cancelled_reason: null,
     cancelled_by: null,
     cancelled_at: null,
-    requester_signature: body.requesterSignature,
+    requester_signature: storedRequesterSig,
     approval_mode: body.approvalMode ?? "SEQUENTIAL",
     signature_layout: body.signatureLayout ?? "AUTO",
     external_signers: body.externalSigners ?? [],
@@ -312,9 +338,9 @@ export async function POST(req: Request) {
     .from("procurement_attachments")
     .delete()
     .eq("request_id", body.id);
-  if ((body.attachments ?? []).length > 0) {
+  if (storedAttachments.length > 0) {
     await supabase.from("procurement_attachments").insert(
-      (body.attachments ?? []).map((att) => ({
+      storedAttachments.map((att) => ({
         id: toUuidOrNull(att.id) ?? crypto.randomUUID(),
         request_id: body.id,
         name: att.name,

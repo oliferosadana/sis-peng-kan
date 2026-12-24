@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import { LogIn, ShieldCheck } from "lucide-react";
 import { UserAccount } from "@/lib/userAccounts";
 import { authenticateUserRemote } from "@/lib/dataService";
@@ -95,9 +96,12 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
         {/* Brand Card */}
         <div className="rounded-2xl border border-[#ebe3d9] bg-white p-6 shadow-xs sm:p-7">
           <div className="mb-6 flex flex-col items-center border-b border-[#f2ece4] pb-5 text-center">
-            <img
+            <Image
               src="/images/amanda-logo.png"
               alt="Logo Amanda 1999"
+              width={180}
+              height={40}
+              priority
               className="mb-3 h-10 w-auto object-contain"
             />
             <h1 className="text-base font-bold text-stone-800">

@@ -41,6 +41,7 @@ import {
 import {
   deleteRequestRemote,
   fetchAdminConfigRemote,
+  fetchRequestsPagedRemote,
   fetchRequestsRemote,
   fetchSessionUserRemote,
   logoutRemote,
@@ -314,6 +315,8 @@ export default function HomePage() {
     useState<AdminConfig>(DEFAULT_ADMIN_CONFIG);
   const [requests, setRequests] =
     useState<ProcurementRequest[]>(INITIAL_REQUESTS);
+  const [hasMoreRequests, setHasMoreRequests] = useState(false);
+  const [loadingMoreRequests, setLoadingMoreRequests] = useState(false);
   const [nowMs, setNowMs] = useState<number>(0);
   const [filter, setFilter] = useState<OwnerFilter>("ALL");
   const [reviewerFilter, setReviewerFilter] = useState<ReviewerFilter>("ALL");
@@ -365,16 +368,21 @@ export default function HomePage() {
         setNowMs(Date.now());
         setHydrated(true);
 
-        const [loadedConfig, loadedRequests] = await Promise.all([
+        const [loadedConfig, pagedRequests] = await Promise.all([
           timeout(fetchAdminConfigRemote(), DEFAULT_ADMIN_CONFIG),
           sessionRes.user
-            ? timeout(fetchRequestsRemote(INITIAL_REQUESTS), INITIAL_REQUESTS)
-            : Promise.resolve([]),
+            ? timeout(fetchRequestsPagedRemote({ limit: 40, offset: 0 }), {
+                requests: INITIAL_REQUESTS,
+                total: INITIAL_REQUESTS.length,
+                hasMore: false,
+              })
+            : Promise.resolve({ requests: [], total: 0, hasMore: false }),
         ]);
         if (!active) return;
         setAdminConfig(loadedConfig);
         if (sessionRes.user) {
-          setRequests(loadedRequests);
+          setRequests(pagedRequests.requests);
+          setHasMoreRequests(pagedRequests.hasMore);
         }
       } finally {
         if (active) {
@@ -1283,6 +1291,39 @@ export default function HomePage() {
                   </button>
                 );
               })}
+            </div>
+          )}
+
+          {hasMoreRequests && (
+            <div className="mt-4 flex justify-center">
+              <button
+                type="button"
+                disabled={loadingMoreRequests}
+                onClick={async () => {
+                  setLoadingMoreRequests(true);
+                  try {
+                    const next = await fetchRequestsPagedRemote({
+                      limit: 40,
+                      offset: requests.length,
+                    });
+                    setRequests((prev) => {
+                      const existingIds = new Set(prev.map((r) => r.id));
+                      const uniqueNext = next.requests.filter(
+                        (r) => !existingIds.has(r.id)
+                      );
+                      return [...prev, ...uniqueNext];
+                    });
+                    setHasMoreRequests(next.hasMore);
+                  } finally {
+                    setLoadingMoreRequests(false);
+                  }
+                }}
+                className="rounded-xl border border-[#e6ddd2] bg-white px-5 py-2.5 text-xs font-semibold text-[#6d4c3a] shadow-2xs transition hover:bg-[#faf6f1] disabled:opacity-60"
+              >
+                {loadingMoreRequests
+                  ? "Memuat pengajuan..."
+                  : "Muat Lebih Banyak Pengajuan"}
+              </button>
             </div>
           )}
         </main>

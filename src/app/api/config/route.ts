@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase, requireSessionUser } from "@/lib/supabaseServer";
 import { getClientIp, recordUserActivity } from "@/lib/activityLogger";
+import { uploadDataUrlToStorage } from "@/lib/storageServer";
 import {
   AdminConfig,
   DEFAULT_ADMIN_CONFIG,
@@ -71,13 +72,21 @@ export async function PUT(req: Request) {
   try {
     const config = (await req.json()) as AdminConfig;
     const supabase = getServerSupabase();
+    const storedLetterhead = config.letterheadDataUrl
+      ? await uploadDataUrlToStorage(
+          supabase,
+          config.letterheadDataUrl,
+          `config/letterhead-${Date.now()}`
+        )
+      : null;
+
     const { error } = await supabase.from("admin_settings").upsert({
       id: "default",
       default_city: config.defaultCity,
       letter_number_prefix: config.letterNumberPrefix,
       default_recipient_name: config.defaultRecipientName,
       default_recipient_title: config.defaultRecipientTitle,
-      letterhead_url: config.letterheadDataUrl,
+      letterhead_url: storedLetterhead,
       divisions: config.divisions,
       pemohon_config: config.pemohonConfig,
       area_manager_config: config.areaManagerConfig,

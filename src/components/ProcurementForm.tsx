@@ -145,7 +145,7 @@ export default function ProcurementForm({
   const [purpose, setPurpose] = useState(
     initialRequest?.purpose ?? seedDraft?.purpose ?? ""
   );
-  const [showPurposeInTable, setShowPurposeInTable] = useState(
+  const [showPurposeInTable] = useState(
     initialRequest?.showPurposeInTable ??
       seedDraft?.showPurposeInTable ??
       true
