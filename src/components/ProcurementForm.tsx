@@ -997,7 +997,7 @@ export default function ProcurementForm({
             value={division}
             onChange={(e) => setDivision(e.target.value)}
             aria-label="Divisi Pemohon"
-            className="rounded-lg border border-[#e2d9cd] bg-white px-2.5 py-1.5 text-[11px] font-medium text-stone-700 outline-none focus:border-[#7c5843]"
+            className="max-w-[160px] truncate rounded-lg border border-[#e2d9cd] bg-white px-2.5 py-1.5 text-[11px] font-medium text-stone-700 outline-none focus:border-[#7c5843] sm:max-w-none"
           >
             {divisions.map((div) => (
               <option key={div} value={div}>
@@ -2360,26 +2360,27 @@ export default function ProcurementForm({
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 backdrop-blur-xs sm:items-center sm:p-4">
       <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:px-5 sm:py-4">
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-base font-semibold text-slate-900 sm:text-lg">
               {initialRequest
                 ? "Perbaiki & Ajukan Ulang"
                 : "Buat Surat Pengajuan Baru"}
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="truncate text-xs text-slate-500">
               Lengkapi detail surat, pilih pihak mengetahui, &amp; tanda tangan
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {canUseAi && (
               <button
                 type="button"
                 onClick={() => setShowAiChat(true)}
                 className="inline-flex items-center gap-1 rounded-lg bg-linear-to-r from-indigo-600 to-violet-600 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-2xs hover:from-indigo-700 hover:to-violet-700"
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                Asisten AI
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">Asisten AI</span>
+                <span className="sm:hidden">AI</span>
               </button>
             )}
             <button
@@ -2387,8 +2388,9 @@ export default function ProcurementForm({
               onClick={() => setEditorMode("word")}
               className="inline-flex items-center gap-1 rounded-lg border border-[#d6c7b8] bg-[#faf7f2] px-2.5 py-1.5 text-[11px] font-semibold text-[#6d4c3a] hover:bg-[#efe5da]"
             >
-              <FileText className="h-3.5 w-3.5" />
-              Mode Word A4
+              <FileText className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">Mode Word A4</span>
+              <span className="sm:hidden">Word</span>
             </button>
             <button
               type="button"
@@ -2403,7 +2405,7 @@ export default function ProcurementForm({
         {/* Body */}
         <form
           onSubmit={handleSubmit}
-          className="flex-1 space-y-5 overflow-y-auto px-5 py-4"
+          className="flex-1 space-y-5 overflow-y-auto px-4 py-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-4"
         >
           {error && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">

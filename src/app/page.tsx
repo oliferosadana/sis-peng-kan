@@ -768,16 +768,19 @@ export default function HomePage() {
       <div className="no-print">
         {/* Top App Bar (Amanda OS Style) */}
         <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md transition-all">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
-            <div className="flex items-center gap-3">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-2.5 lg:px-8">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/amanda-logo.png"
                 alt="Logo Amanda 1999"
-                className="h-7 w-auto shrink-0 object-contain sm:h-8"
+                className="h-6 w-auto shrink-0 object-contain sm:h-8"
               />
+              <span className="truncate text-xs font-bold tracking-tight text-zinc-900 sm:hidden">
+                SIPRIMA
+              </span>
               <div className="hidden h-6 w-px bg-zinc-200 sm:block" />
-              <div className="flex flex-col">
+              <div className="hidden flex-col sm:flex">
                 <div className="flex items-center gap-1.5 text-xs">
                   <span className="font-semibold tracking-tight text-zinc-950">
                     Amanda OS
@@ -788,17 +791,17 @@ export default function HomePage() {
                     pengadaan-kantor
                   </span>
                 </div>
-                <p className="hidden text-[11px] text-zinc-500 sm:block">
+                <p className="text-[11px] text-zinc-500">
                   Pengajuan &amp; Tanda Tangan Digital
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               {/* Logged-in User Badge */}
-              <div className="flex items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50 px-2.5 py-1.5">
+              <div className="flex items-center gap-1 rounded-lg border border-zinc-200/80 bg-zinc-50 px-2 py-1.5 sm:gap-1.5 sm:px-2.5">
                 <UserIcon className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-                <span className="max-w-[120px] truncate text-xs font-semibold text-zinc-800 sm:max-w-none">
+                <span className="max-w-[76px] truncate text-xs font-semibold text-zinc-800 sm:max-w-[140px] md:max-w-none">
                   {currentUser.name}
                 </span>
                 <span className="hidden rounded bg-zinc-200/70 px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-700 md:inline">
@@ -810,7 +813,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={() => setShowWhatsappModal(true)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${currentUser.whatsappNumber
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-2 py-1.5 text-xs font-semibold transition sm:px-2.5 ${currentUser.whatsappNumber
                   ? "border-[#cfe3d6] bg-[#f3faf5] text-[#2e6646] hover:bg-[#e7f3ec]"
                   : "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
                   }`}
@@ -832,10 +835,12 @@ export default function HomePage() {
               {isAdmin && (
                 <Link
                   href="/admin"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-zinc-800"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-zinc-800 sm:px-3"
                 >
-                  <Sliders className="h-3.5 w-3.5" />
-                  <span>Panel Admin</span>
+                  <Sliders className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    <span className="hidden sm:inline">Panel </span>Admin
+                  </span>
                 </Link>
               )}
 
@@ -1330,7 +1335,7 @@ export default function HomePage() {
 
         {/* Mobile Floating Action Button (Pemohon only) */}
         {isPemohon && (
-          <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-end px-4 sm:hidden">
+          <div className="pointer-events-none fixed inset-x-0 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-30 flex justify-end px-4 sm:hidden">
             <button
               type="button"
               onClick={() => setShowForm(true)}

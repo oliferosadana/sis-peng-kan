@@ -277,9 +277,9 @@ export default function RequestDetailModal({
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 backdrop-blur-xs sm:items-center sm:p-4 print:static print:block print:bg-transparent print:p-0">
       <div className="no-print flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
         {/* Header */}
-        <div className="flex items-start justify-between border-b border-slate-100 px-5 py-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
+        <div className="flex items-start justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:px-5 sm:py-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs font-semibold text-slate-500">
                 {request.requestNumber}
               </span>
@@ -289,18 +289,19 @@ export default function RequestDetailModal({
                 {badge.label}
               </span>
             </div>
-            <h2 className="text-lg font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-slate-900 sm:text-lg">
               {stripHtmlToText(request.title)}
             </h2>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => setShowA4Preview(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 sm:px-3"
             >
-              <Printer className="h-3.5 w-3.5 text-[#4a2c1d]" />
-              Dokumen A4
+              <Printer className="h-3.5 w-3.5 shrink-0 text-[#4a2c1d]" />
+              <span className="hidden sm:inline">Dokumen A4</span>
+              <span className="sm:hidden">A4</span>
             </button>
             <button
               type="button"
@@ -313,7 +314,7 @@ export default function RequestDetailModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+        <div className="flex-1 space-y-5 overflow-y-auto px-4 py-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-4">
           {/* Meta Info: Pemohon, Divisi, Perihal */}
           <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5 text-xs">
             <div>
